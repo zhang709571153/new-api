@@ -1,0 +1,169 @@
+{
+  "run_id": "mdf757aba",
+  "tested_at_utc": "2026-09-23T17:57:04Z",
+  "baseline": "official v1.0.0-rc.40 release executable",
+  "command": "C:\\Users\\chunhei\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe lab/verify_database_matrix.py --candidate .lab/provider-v2/new-api-provider-final.exe --test-pattern ^TestWorkspaceProviderFlow$ --report-path lab/results/provider-final-database-matrix.json",
+  "candidate_is_production": false,
+  "engines": {
+    "mysql": {
+      "version": "8.4.11",
+      "port": 13306
+    },
+    "postgres": {
+      "version": "PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit",
+      "port": 15432
+    },
+    "sqlite": {
+      "version": "3.50.4",
+      "verification_client_version": "3.53.1",
+      "application_driver": "github.com/glebarez/sqlite v1.11.0 (modernc.org/sqlite v1.40.1)"
+    }
+  },
+  "cases": [
+    {
+      "engine": "sqlite",
+      "log_engine": "mysql",
+      "scenario": "fresh",
+      "status": "PASS",
+      "iteration": 1,
+      "candidate_startups": 2,
+      "users": 2,
+      "personal_keys": 1,
+      "consume_log_count": 1,
+      "wallet_quota": 5000000123,
+      "consume_quota": 12345,
+      "ledger_keys_wallet_preserved": true,
+      "username_and_key_uniqueness": true,
+      "schema_and_indexes_idempotent": true
+    },
+    {
+      "engine": "sqlite",
+      "log_engine": "mysql",
+      "scenario": "release_upgrade",
+      "status": "PASS",
+      "iteration": 1,
+      "candidate_startups": 2,
+      "users": 2,
+      "personal_keys": 1,
+      "consume_log_count": 1,
+      "wallet_quota": 5000000123,
+      "consume_quota": 12345,
+      "ledger_keys_wallet_preserved": true,
+      "username_and_key_uniqueness": true,
+      "schema_and_indexes_idempotent": true
+    },
+    {
+      "engine": "mysql",
+      "log_engine": "mysql",
+      "scenario": "fresh",
+      "status": "PASS",
+      "iteration": 1,
+      "candidate_startups": 2,
+      "users": 2,
+      "personal_keys": 1,
+      "consume_log_count": 1,
+      "wallet_quota": 5000000123,
+      "consume_quota": 12345,
+      "ledger_keys_wallet_preserved": true,
+      "username_and_key_uniqueness": true,
+      "schema_and_indexes_idempotent": true
+    },
+    {
+      "engine": "mysql",
+      "log_engine": "mysql",
+      "scenario": "release_upgrade",
+      "status": "PASS",
+      "iteration": 1,
+      "candidate_startups": 2,
+      "users": 2,
+      "personal_keys": 1,
+      "consume_log_count": 1,
+      "wallet_quota": 5000000123,
+      "consume_quota": 12345,
+      "ledger_keys_wallet_preserved": true,
+      "username_and_key_uniqueness": true,
+      "schema_and_indexes_idempotent": true
+    },
+    {
+      "engine": "postgres",
+      "log_engine": "postgres",
+      "scenario": "fresh",
+      "status": "PASS",
+      "iteration": 1,
+      "candidate_startups": 2,
+      "users": 2,
+      "personal_keys": 1,
+      "consume_log_count": 1,
+      "wallet_quota": 5000000123,
+      "consume_quota": 12345,
+      "ledger_keys_wallet_preserved": true,
+      "username_and_key_uniqueness": true,
+      "schema_and_indexes_idempotent": true
+    },
+    {
+      "engine": "postgres",
+      "log_engine": "postgres",
+      "scenario": "release_upgrade",
+      "status": "PASS",
+      "iteration": 1,
+      "candidate_startups": 2,
+      "users": 2,
+      "personal_keys": 1,
+      "consume_log_count": 1,
+      "wallet_quota": 5000000123,
+      "consume_quota": 12345,
+      "ledger_keys_wallet_preserved": true,
+      "username_and_key_uniqueness": true,
+      "schema_and_indexes_idempotent": true
+    }
+  ],
+  "team_tests": {
+    "sqlite": {
+      "status": "PASS",
+      "command": "go test ./controller -run ^TestWorkspaceProviderFlow$ -count=1 -v",
+      "separate_primary_and_log_databases": true
+    },
+    "mysql": {
+      "status": "PASS",
+      "command": "go test ./controller -run ^TestWorkspaceProviderFlow$ -count=1 -v",
+      "separate_primary_and_log_databases": true
+    },
+    "postgres": {
+      "status": "PASS",
+      "command": "go test ./controller -run ^TestWorkspaceProviderFlow$ -count=1 -v",
+      "separate_primary_and_log_databases": true
+    }
+  },
+  "limitations": [
+    "Minimum supported MySQL/PostgreSQL versions are not tested by this run."
+  ],
+  "diagnostic_history": {
+    "initial_run": {
+      "run_id": "meb541a72",
+      "status": "FAIL",
+      "error": "sqlite release_upgrade data changed after startup 1",
+      "diagnostic_limitation": "Before/after row snapshots were not saved by the initial verifier, so the differing column and values cannot be established. No fix is claimed.",
+      "evidence_retained": ".lab/matrix/meb541a72",
+      "followup": "Original MySQL binlog contains one fixture consume-log INSERT and no UPDATE or DELETE in the upgrade log database. SQLite persisted wallet/usage/request/key-quota values match intended fixture values. Subsequent exact-source and official-executable full matrices passed; first mismatch remains unclassified."
+    },
+    "completed_rechecks": [
+      {
+        "run_id": "m86890dc0",
+        "baseline": "unmodified official rc40 tagged backend source",
+        "cases_passed": 6,
+        "team_engines_passed": 3
+      },
+      {
+        "run_id": "m05a0a006",
+        "baseline": "checksum-verified official rc40 Windows release executable",
+        "cases_passed": 6,
+        "team_engines_passed": 3
+      }
+    ]
+  },
+  "unclassified_prior_verifier_anomaly": true,
+  "baseline_sha256": "dfc0c3803f49f667bde64eb87047b5cc8f5d1fbd061dd8a59acd3dc387e8f4c8",
+  "candidate_sha256": "7bb51b7e461f623c1e51529c7c2cd28d78b6d6532fe0a6137ab098e93661b958",
+  "status": "PASS",
+  "owned_processes_stopped": true
+}

@@ -19,6 +19,10 @@ type emailBindRequest struct {
 }
 
 func EmailBindStart(c *gin.Context) {
+	if !common.EmailBindingEnabled {
+		common.ApiErrorMsg(c, "邮箱绑定未启用")
+		return
+	}
 	identity, ok := middleware.GetStepUpIdentity(c)
 	if !ok {
 		writeSecurityOperationError(c, service.ErrAuthTokenInvalid)
@@ -57,6 +61,10 @@ func EmailBindStart(c *gin.Context) {
 }
 
 func EmailBindResend(c *gin.Context) {
+	if !common.EmailBindingEnabled {
+		common.ApiErrorMsg(c, "邮箱绑定未启用")
+		return
+	}
 	identity, ok := middleware.GetStepUpIdentity(c)
 	if !ok {
 		writeSecurityOperationError(c, service.ErrAuthTokenInvalid)
@@ -81,6 +89,10 @@ func EmailBindResend(c *gin.Context) {
 }
 
 func EmailBind(c *gin.Context) {
+	if !common.EmailBindingEnabled {
+		common.ApiErrorMsg(c, "邮箱绑定未启用")
+		return
+	}
 	identity, ok := middleware.GetStepUpIdentity(c)
 	if !ok {
 		writeSecurityOperationError(c, service.ErrAuthTokenInvalid)

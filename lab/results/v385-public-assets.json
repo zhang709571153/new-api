@@ -1,0 +1,58 @@
+{
+  "version": "realyu-provider-v3.8.5-20260925",
+  "branding_title_restored": true,
+  "favicon_blank": true,
+  "frontend_bundle_matches": true,
+  "assets": {
+    "downloads/realyu/setup.sh": {
+      "bytes": 5491,
+      "sha256": "7a97b42bafd5e18de969cb817bb98c27f0c91189974a943c072131582fce9b62"
+    },
+    "downloads/realyu/setup.py": {
+      "bytes": 11084,
+      "sha256": "235a1142890dae766cf89721a243c654ff41971506e1579e58e25c47603e9ac7"
+    },
+    "downloads/realyu/setup.ps1": {
+      "bytes": 3007,
+      "sha256": "9ccad6c67b536966d175ff2a298ff1f8a54fef9c33040e6a5fa2d897cd69d690"
+    },
+    "downloads/realyu/realyu_images.py": {
+      "bytes": 10600,
+      "sha256": "732dfcb441442e178a59db4391b96954e2ddd0e76fbc426eff5b8529cb3d2516"
+    },
+    "downloads/realyu/models.json": {
+      "bytes": 286453,
+      "sha256": "43b27808be28eb0892371f41b8141edabd52fc1becf1988828be3e4266c8c119"
+    },
+    "downloads/realyu/windows-client.json": {
+      "bytes": 229,
+      "sha256": "144059a52c015621c5d26985f5ca3e296f6bf846e5dff80e1ba0d7f1ffcfa7be"
+    },
+    "downloads/realyu/realyu-client.exe": {
+      "bytes": 9482468,
+      "sha256": "27f08e3bca972e8a43c886904a5438ebb768c38c6fa0ce42e29469bfef6e2ff5"
+    },
+    "downloads/realyu/runtime/cpython-3.13.15+20260924-aarch64-apple-darwin-install_only_stripped.tar.gz": {
+      "bytes": 25208410,
+      "sha256": "064afb7c2fc0bbf511d886288adf98696af5105e36c138cdf2c199c0146fcf68"
+    },
+    "downloads/realyu/runtime/cpython-3.13.15+20260924-x86_64-apple-darwin-install_only_stripped.tar.gz": {
+      "bytes": 24949933,
+      "sha256": "327814efd865a0b6a99c149b12a261e9d0ad409183515c745d41bda2d07282e9"
+    },
+    "downloads/realyu/runtime/cpython-3.13.15+20260924-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz": {
+      "bytes": 29275189,
+      "sha256": "5ad58156cbec94e5643c13caa792e92df72a23f33d3a6425d4cbff5c4b7a040c"
+    },
+    "downloads/realyu/runtime/cpython-3.13.15+20260924-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz": {
+      "bytes": 34993852,
+      "sha256": "d0b640eed27fbdd6f5f2bd33444aee53df2c8863f8b2a96f4094717411e3de9c"
+    },
+    "downloads/realyu/runtime/cacert-2026-09-25.pem": {
+      "bytes": 188900,
+      "sha256": "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505"
+    }
+  },
+  "all_passed": true,
+  "native_macos_executed": false
+}

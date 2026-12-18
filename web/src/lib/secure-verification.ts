@@ -43,6 +43,9 @@ export class AuthOperationError extends Error {
     if (axios.isAxiosError<{ message?: string; code?: string }>(error)) {
       return new AuthOperationError(
         getServerErrorMessageKey(error) ||
+          (error.response?.status === 429
+            ? 'Too many attempts. Please wait a moment and try again.'
+            : undefined) ||
           (error.response && error.response.status >= 500
             ? 'Please try again later.'
             : undefined) ||

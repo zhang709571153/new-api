@@ -111,11 +111,16 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function renderPage(path = '/security') {
+async function renderPage(
+  path = '/security',
+  statusOverrides: Record<string, unknown> = {}
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   client.setQueryData(['status'], {
+    passkey_login: true,
+    two_fa_enrollment_enabled: true,
     checkin_enabled: false,
     wechat_login: true,
     github_oauth: true,
@@ -130,6 +135,7 @@ async function renderPage(path = '/security') {
         scopes: 'openid',
       },
     ],
+    ...statusOverrides,
   })
   const root = createRootRoute()
   const security = createRoute({
@@ -156,6 +162,32 @@ async function renderPage(path = '/security') {
 }
 
 describe('security page migration', () => {
+  it.each([false, undefined])(
+    'does not mount Passkey or fetch credentials when passkey_login is %s',
+    async (enabled) => {
+      await renderPage('/security', { passkey_login: enabled })
+      await screen.findByText('Two-Factor Authentication')
+      expect(screen.queryByText('Passkey Login')).not.toBeInTheDocument()
+      expect(api.get).not.toHaveBeenCalledWith('/api/user/passkey')
+    }
+  )
+
+  it('hides disabled two-factor and email setup without querying them', async () => {
+    await renderPage('/security', {
+      email_binding_enabled: false,
+      two_fa_enrollment_enabled: false,
+      passkey_login: false,
+    })
+    await screen.findByText('Access tokens', { exact: true })
+    expect(screen.queryByText('Email', { exact: true })).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Two-Factor Authentication')
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Security verification')).not.toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalledWith('/api/user/2fa/status')
+    expect(api.get).not.toHaveBeenCalledWith('/api/user/passkey')
+  })
+
   it('places account management on the left and verification and privacy on the right', async () => {
     await renderPage()
     const login = await screen.findByRole('region', {
@@ -243,16 +275,17 @@ describe('security page migration', () => {
     )
   })
 
-  it('Profile retains preferences and no longer mounts security controls or requests', async () => {
+  it('Profile renders direct two-column settings with password and security shortcuts without loading advanced security data', async () => {
     await renderPage('/profile')
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: 'Save Settings' })
+        screen.getByRole('button', { name: 'Change Password' })
       ).toBeVisible()
     )
+    expect(screen.getByRole('button', { name: 'Save Settings' })).toBeVisible()
     expect(
-      screen.queryByRole('button', { name: 'Change Password' })
-    ).not.toBeInTheDocument()
+      screen.getByRole('link', { name: 'Security & Access' })
+    ).toHaveAttribute('href', '/security')
     expect(screen.queryByText('Account Bindings')).not.toBeInTheDocument()
     expect(
       screen.queryByRole('switch', { name: 'Record IP Address' })

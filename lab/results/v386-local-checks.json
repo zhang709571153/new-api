@@ -1,0 +1,11 @@
+{
+  "version": "realyu-provider-v3.8.6-20260925",
+  "installer_download_tests": 26,
+  "frontend_tests": 21,
+  "client_download_go_tests": 2,
+  "typecheck": true,
+  "affected_lint": true,
+  "build": true,
+  "all_passed": true,
+  "unix_test_scope": "POSIX shell execution; network, architecture and foreign interpreter use fixtures. Public real package transfer is recorded separately."
+}

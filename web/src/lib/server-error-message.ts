@@ -23,6 +23,7 @@ import i18next from 'i18next'
 export const safeServerErrorMessage = Symbol('safeServerErrorMessage')
 
 const serverErrorMessageKeys = {
+  RATE_LIMITED: 'Too many attempts. Please wait a moment and try again.',
   TELEGRAM_OAUTH_NOT_CONFIGURED:
     'Telegram OAuth is not configured or enabled. Please contact your administrator.',
   TELEGRAM_OAUTH_CONFLICT:
@@ -219,6 +220,8 @@ export function getServerErrorMessage(
   const status = getServerErrorStatus(value)
   if (status === 304) return i18next.t('Content not modified!')
   if (status === 204) return i18next.t('Content not found.')
+  if (status === 429)
+    return i18next.t('Too many attempts. Please wait a moment and try again.')
   for (const source of sources) {
     const message = messageText(source.message)
     if (message) return message

@@ -1,0 +1,23 @@
+{
+  "run_id": "windows-client-7c86ff1b",
+  "client_sha256": "27f08e3bca972e8a43c886904a5438ebb768c38c6fa0ce42e29469bfef6e2ff5",
+  "checks": {
+    "python_not_on_path": true,
+    "installer_completed_without_python": true,
+    "chinese_progress_is_readable_and_ordered": true,
+    "image_tools_use_executable": true,
+    "installed_executable_matches": true,
+    "configuration_preserved_and_backed_up": true,
+    "key_login_saved_without_exposing_key_in_config": true,
+    "mcp_initialize_and_tools_without_python": true,
+    "invalid_image_rejected_by_packaged_tool": true
+  },
+  "images_requested": false,
+  "public_installer": false,
+  "copied_command": false,
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "all_passed": true
+}

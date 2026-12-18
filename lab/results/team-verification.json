@@ -1,0 +1,50 @@
+{
+  "checks": {
+    "invalid_key_401": true,
+    "anonymous_team_denied": true,
+    "pilot_alice_key_isolation": true,
+    "pilot_alice_admin_denied": true,
+    "pilot_alice_log_isolation": true,
+    "pilot_alice_empty_wallet_403": true,
+    "pilot_alice_disabled_denied": true,
+    "pilot_alice_revoked_key_denied": true,
+    "pilot_alice_key_model_restriction": true,
+    "pilot_alice_rejections_not_billed": true,
+    "pilot_alice_wallet_key_ledger_match": true,
+    "pilot_alice_rates_correct": true,
+    "pilot_alice_attribution_correct": true,
+    "pilot_bob_key_isolation": true,
+    "pilot_bob_admin_denied": true,
+    "pilot_bob_log_isolation": true,
+    "pilot_bob_empty_wallet_403": true,
+    "pilot_bob_disabled_denied": true,
+    "pilot_bob_revoked_key_denied": true,
+    "pilot_bob_key_model_restriction": true,
+    "pilot_bob_rejections_not_billed": true,
+    "pilot_bob_wallet_key_ledger_match": true,
+    "pilot_bob_rates_correct": true,
+    "pilot_bob_attribution_correct": true,
+    "overview_matches_members": true,
+    "admin_public_login": true
+  },
+  "members": [
+    {
+      "username": "pilot_alice",
+      "user_id": 3,
+      "token_id": 2,
+      "remaining_quota": 1115507,
+      "used_quota": 884493,
+      "requests": 22
+    },
+    {
+      "username": "pilot_bob",
+      "user_id": 4,
+      "token_id": 3,
+      "remaining_quota": 499406,
+      "used_quota": 594,
+      "requests": 4
+    }
+  ],
+  "base_url": "http://127.0.0.1:19301/v1",
+  "all_passed": true
+}

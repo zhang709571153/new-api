@@ -32,72 +32,71 @@ export type TopNavLink = {
 }
 
 /**
- * Generate top navigation links based on HeaderNavModules configuration from backend /api/status
- * Backend format example (stringified JSON):
- * {
- *   home: true,
- *   console: true,
- *   pricing: { enabled: true, requireAuth: false },
- *   rankings: { enabled: true, requireAuth: false },
- *   docs: true,
- *   about: true
- * }
+ * Generate public top navigation links matching Sub2API's public header order:
+ * 1. Models & Pricing (/pricing)
+ * 2. Documentation (/docs or configured external docs_link)
+ * 3. Buy Plans (/wallet?tab=subscription)
+ * 4. Model Availability (/monitor)
+ * while still honoring HeaderNavModules flags from backend /api/status.
  */
 export function useTopNavLinks(): TopNavLink[] {
   const { t } = useTranslation()
   const { status } = useStatus()
-  const { auth } = useAuthStore()
+  const user = useAuthStore((state) => state.auth.user)
 
-  // Parse HeaderNavModules
   const modules = useMemo(() => {
     return parseHeaderNavModulesFromStatus(
       status as Record<string, unknown> | null
     )
   }, [status])
 
-  // Documentation link (may be external)
-  const docsLink: string | undefined = status?.docs_link as string | undefined
-
-  const isAuthed = !!auth?.user
+  const rawDocsLink =
+    typeof status?.docs_link === 'string' ? status.docs_link.trim() : ''
+  const isDefaultUpstreamDocs = /^https?:\/\/docs\.newapi\.pro\/?$/i.test(
+    rawDocsLink
+  )
+  const docsLink = isDefaultUpstreamDocs ? '' : rawDocsLink
+  const isAuthed = Boolean(user)
 
   const links: TopNavLink[] = []
 
-  // Home
-  if (modules?.home !== false) {
-    links.push({ title: t('Home'), href: '/' })
-  }
-
-  // Console -> /dashboard (new console path)
-  if (modules?.console !== false) {
-    links.push({ title: t('Console'), href: '/dashboard' })
-  }
-
-  // Pricing
   const pricing = modules?.pricing
-  if (pricing && typeof pricing === 'object' && pricing.enabled) {
-    const requiresAuth = pricing.requireAuth && !isAuthed
-    links.push({ title: t('Model Square'), href: '/pricing', requiresAuth })
+  const pricingEnabled = Boolean(
+    pricing && typeof pricing === 'object' && pricing.enabled
+  )
+  const pricingRequiresAuth = Boolean(
+    pricing && typeof pricing === 'object' && pricing.requireAuth && !isAuthed
+  )
+
+  if (pricingEnabled) {
+    links.push({
+      title: t('Models & Pricing'),
+      href: '/pricing',
+      requiresAuth: pricingRequiresAuth,
+    })
   }
 
-  // Rankings
-  const rankings = modules?.rankings
-  if (rankings && typeof rankings === 'object' && rankings.enabled) {
-    const requiresAuth = rankings.requireAuth && !isAuthed
-    links.push({ title: t('Rankings'), href: '/rankings', requiresAuth })
-  }
-
-  // Docs (supports external links)
   if (modules?.docs !== false) {
     if (docsLink) {
-      links.push({ title: t('Docs'), href: docsLink, external: true })
+      links.push({ title: t('Documentation'), href: docsLink, external: true })
     } else {
-      links.push({ title: t('Docs'), href: '/docs' })
+      links.push({ title: t('Documentation'), href: '/docs' })
     }
   }
 
-  // About
-  if (modules?.about !== false) {
-    links.push({ title: t('About'), href: '/about' })
+  if (modules?.console !== false && modules?.plans !== false) {
+    links.push({
+      title: t('Buy Plans'),
+      href: '/wallet?tab=subscription',
+    })
+  }
+
+  if (pricingEnabled && modules?.monitor !== false) {
+    links.push({
+      title: t('Model Availability'),
+      href: '/monitor',
+      requiresAuth: pricingRequiresAuth,
+    })
   }
 
   return links

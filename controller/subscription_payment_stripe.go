@@ -14,7 +14,8 @@ import (
 )
 
 type SubscriptionStripePayRequest struct {
-	PlanId int `json:"plan_id"`
+	PlanId   int    `json:"plan_id"`
+	TeamName string `json:"team_name"`
 }
 
 func SubscriptionRequestStripePay(c *gin.Context) {
@@ -51,6 +52,9 @@ func SubscriptionRequestStripePay(c *gin.Context) {
 	}
 
 	userId := c.GetInt("id")
+	if !validateSubscriptionPurchasePrecheck(c, userId, plan, req.TeamName) {
+		return
+	}
 	user, err := model.GetUserById(userId, false)
 	if err != nil {
 		common.ApiError(c, err)
@@ -91,16 +95,8 @@ func SubscriptionRequestStripePay(c *gin.Context) {
 		return
 	}
 
-	order := &model.SubscriptionOrder{
-		UserId:          userId,
-		PlanId:          plan.Id,
-		Money:           plan.PriceAmount,
-		TradeNo:         stripeTradeNo(checkout.ID),
-		PaymentMethod:   model.PaymentMethodStripe,
-		PaymentProvider: model.PaymentProviderStripe,
-		CreateTime:      time.Now().Unix(),
-		Status:          common.TopUpStatusPending,
-	}
+	order := model.NewSubscriptionOrderSnapshot(userId, plan, stripeTradeNo(checkout.ID), model.PaymentMethodStripe, model.PaymentProviderStripe, req.TeamName)
+	order.CreateTime = time.Now().Unix()
 	if err := order.Insert(); err != nil {
 		paymentError(c, common.NewMessage("Failed to create order"))
 		return

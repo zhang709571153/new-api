@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "codex_exit_zero": true,
+    "two_mcp_tools_succeeded": false,
+    "edit_used_generated_image": false,
+    "reply_contains_image_paths": false,
+    "two_png_files": false,
+    "two_personal_image_logs": false,
+    "wallet_matches_usage": true,
+    "one_tool_charge_per_image": false
+  },
+  "all_passed": false,
+  "same_key_as_codex": true,
+  "assistant_success_marker_exact": false,
+  "base_url": "https://api.realyu.fun",
+  "proxy_environment": false,
+  "seconds": 211.11,
+  "artifacts": [
+    {
+      "file": "C:\\srv\\realyu-newapi-releases\\20260924-rc40-f27fcf2a\\lab\\results\\cyberpunk-bbq-generation.png",
+      "bytes": 2818993,
+      "sha256": "8cb9678263db98c88f48d0e88975e3c8014c1538d486d2082f83974887c15359",
+      "png": true
+    }
+  ],
+  "charged_quota_including_codex": 128993,
+  "image_charge": 77602
+}

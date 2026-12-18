@@ -1,0 +1,25 @@
+{
+  "run_id": "account-usage-010fc7f7",
+  "checks": {
+    "security_features_disabled": true,
+    "owner_key_created_at_registration": true,
+    "owner_key_persistently_revealable": true,
+    "member_key_created_at_registration": true,
+    "member_key_persistently_revealable": true,
+    "disabled_setup_2fa": true,
+    "disabled_enable_2fa": true,
+    "disabled_start_email": true,
+    "disabled_bind_email": true,
+    "email_registration_verification_disabled": true,
+    "password_verified_access_token_created": false
+  },
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "images_requested": true,
+  "started_at": "2026-09-24T18:12:32+0800",
+  "all_passed": false,
+  "version": "realyu-provider-v3.6-20260924",
+  "failure_type": "AssertionError"
+}

@@ -1,0 +1,6 @@
+tunnel: 301de9e9-190f-4339-bdca-b07796a5f439
+credentials-file: C:/Users/chunhei/.cloudflared/301de9e9-190f-4339-bdca-b07796a5f439.json
+ingress:
+  - hostname: api.realyu.fun
+    service: http://127.0.0.1:18301
+  - service: http_status:404

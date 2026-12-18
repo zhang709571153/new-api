@@ -16,11 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Main } from '@/components/layout'
+import { Link } from '@tanstack/react-router'
+import { ShieldCheck } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import { ErrorState } from '@/components/error-state'
+import { SectionPageLayout } from '@/components/layout'
 import {
   CardStaggerContainer,
   CardStaggerItem,
 } from '@/components/page-transition'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { AccountActionCard } from '@/features/security/components/account-action-card'
 import { useStatus } from '@/hooks/use-status'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -32,58 +40,78 @@ import { SidebarModulesCard } from './components/sidebar-modules-card'
 import { useProfile } from './hooks'
 
 export function Profile() {
+  const { t } = useTranslation()
   const { profile, loading, refreshProfile } = useProfile()
   const { status } = useStatus()
-  const permissions = useAuthStore((s) => s.auth.user?.permissions)
+  const permissions = useAuthStore((state) => state.auth.user?.permissions)
 
   const checkinEnabled = status?.checkin_enabled === true
-  const turnstileEnabled = !!(
+  const turnstileEnabled = Boolean(
     status?.turnstile_check && status?.turnstile_site_key
   )
   const turnstileSiteKey = status?.turnstile_site_key || ''
   const canConfigureSidebar = permissions?.sidebar_settings !== false
-  // Older cached status payloads lack these fields; the site default is on.
+  // Older cached status payloads lack these fields, so use the site default.
   const quotaRemindEnabled = status?.quota_remind_enabled !== false
   const quotaRemindThreshold = status?.quota_remind_threshold ?? 0
 
   return (
-    <Main>
-      <div className='min-h-0 flex-1 overflow-auto px-3 py-3 sm:px-4 sm:py-6'>
-        <CardStaggerContainer className='mx-auto flex w-full max-w-7xl flex-col gap-4 sm:gap-6'>
-          <CardStaggerItem>
-            <ProfileHeader profile={profile} loading={loading} />
-          </CardStaggerItem>
+    <SectionPageLayout>
+      <SectionPageLayout.Title>{t('Profile')}</SectionPageLayout.Title>
+      <SectionPageLayout.Actions>
+        <Button variant='outline' role='link' render={<Link to='/security' />}>
+          <ShieldCheck className='size-4' aria-hidden='true' />
+          {t('Security & Access')}
+        </Button>
+      </SectionPageLayout.Actions>
+      <SectionPageLayout.Content>
+        <div className='mx-auto w-full max-w-7xl space-y-5'>
+          {loading && !profile && <Skeleton className='h-40 w-full' />}
+          {!loading && !profile && <ErrorState onRetry={refreshProfile} />}
+          {profile && (
+            <CardStaggerContainer className='flex flex-col gap-4 sm:gap-6'>
+              <CardStaggerItem>
+                <ProfileHeader profile={profile} loading={false} />
+              </CardStaggerItem>
 
-          <CardStaggerItem>
-            <div className='grid gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.46fr)] xl:items-start'>
-              <div className='space-y-4 sm:space-y-6'>
-                <ProfileSettingsCard
-                  profile={profile}
-                  loading={loading}
-                  onProfileUpdate={refreshProfile}
-                  quotaRemindEnabled={quotaRemindEnabled}
-                  quotaRemindThreshold={quotaRemindThreshold}
-                />
-                <LanguagePreferencesCard
-                  profile={profile}
-                  onProfileUpdate={refreshProfile}
-                />
-              </div>
+              <CardStaggerItem>
+                <div className='grid gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.46fr)] xl:items-start'>
+                  <div className='space-y-4 sm:space-y-6'>
+                    <ProfileSettingsCard
+                      profile={profile}
+                      loading={false}
+                      onProfileUpdate={refreshProfile}
+                      quotaRemindEnabled={quotaRemindEnabled}
+                      quotaRemindThreshold={quotaRemindThreshold}
+                    />
+                    <LanguagePreferencesCard
+                      profile={profile}
+                      onProfileUpdate={refreshProfile}
+                    />
+                  </div>
 
-              <div className='space-y-4 sm:space-y-6 xl:sticky xl:top-6'>
-                {checkinEnabled && (
-                  <CheckinCalendarCard
-                    checkinEnabled={checkinEnabled}
-                    turnstileEnabled={turnstileEnabled}
-                    turnstileSiteKey={turnstileSiteKey}
-                  />
-                )}
-                {canConfigureSidebar && <SidebarModulesCard />}
-              </div>
-            </div>
-          </CardStaggerItem>
-        </CardStaggerContainer>
-      </div>
-    </Main>
+                  <div className='space-y-4 sm:space-y-6 xl:sticky xl:top-6'>
+                    <AccountActionCard
+                      action='password'
+                      username={profile.username}
+                      hasPassword={profile.has_password}
+                      onUpdate={refreshProfile}
+                    />
+                    {checkinEnabled && (
+                      <CheckinCalendarCard
+                        checkinEnabled={checkinEnabled}
+                        turnstileEnabled={turnstileEnabled}
+                        turnstileSiteKey={turnstileSiteKey}
+                      />
+                    )}
+                    {canConfigureSidebar && <SidebarModulesCard />}
+                  </div>
+                </div>
+              </CardStaggerItem>
+            </CardStaggerContainer>
+          )}
+        </div>
+      </SectionPageLayout.Content>
+    </SectionPageLayout>
   )
 }

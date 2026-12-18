@@ -21,6 +21,11 @@ import { render, screen, within } from '@testing-library/react'
 import i18next from 'i18next'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 
+import {
+  useSystemConfigStore,
+  DEFAULT_CURRENCY_CONFIG,
+} from '@/stores/system-config-store'
+
 import type { UsageLog } from '../../data/schema'
 import type { LogOtherData } from '../../types'
 import { DetailsDialog } from '../dialogs/details-dialog'
@@ -64,7 +69,11 @@ function makeLog(other: LogOtherData): UsageLog {
   }
 }
 
-function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
+function renderDetails(
+  other: LogOtherData,
+  promptTokens = 0,
+  isAdmin = false
+): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -80,7 +89,7 @@ function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
     <QueryClientProvider client={queryClient}>
       <DetailsDialog
         log={{ ...makeLog(other), prompt_tokens: promptTokens }}
-        isAdmin={false}
+        isAdmin={isAdmin}
         isRoot={false}
         open
         onOpenChange={() => undefined}
@@ -94,18 +103,44 @@ function rowValue(label: string): string | null {
   return screen.getByText(label).nextElementSibling?.textContent ?? null
 }
 
-test('shows the recorded request and response models in log details', () => {
+test.each([false, true])(
+  'shows model diagnostics only to administrators (admin=%s)',
+  (isAdmin) => {
+    const queryClient = renderDetails(
+      {
+        response_model: {
+          requested_model: 'requested-model',
+          upstream_model: 'mapped-model',
+          returned_model: 'unexpected-model',
+        },
+      },
+      0,
+      isAdmin
+    )
+    if (isAdmin) {
+      expect(screen.getByText('Response model: unexpected-model')).toBeVisible()
+      expect(rowValue('Request Model')).toBe('requested-model')
+      expect(rowValue('Upstream Model')).toBe('mapped-model')
+      expect(screen.getByText('unexpected-model')).toBeVisible()
+    } else {
+      expect(screen.queryByText(/mapped-model|unexpected-model/)).toBeNull()
+    }
+    queryClient.clear()
+  }
+)
+
+test('self-view hides legacy model mapping and raw channel diagnostics', () => {
   const queryClient = renderDetails({
-    response_model: {
-      requested_model: 'requested-model',
-      upstream_model: 'mapped-model',
-      returned_model: 'unexpected-model',
+    is_model_mapped: true,
+    upstream_model_name: 'private-upstream-model',
+    po: ['set model private-channel'],
+    stream_status: {
+      status: 'error',
+      end_error: 'private-end-error',
+      errors: ['private-stream-error'],
     },
   })
-  expect(screen.getByText('Response model: unexpected-model')).toBeVisible()
-  expect(rowValue('Request Model')).toBe('requested-model')
-  expect(rowValue('Upstream Model')).toBe('mapped-model')
-  expect(screen.getByText('unexpected-model')).toBeVisible()
+  expect(screen.queryByText(/private-/)).toBeNull()
   queryClient.clear()
 })
 
@@ -140,7 +175,7 @@ test('splits OpenAI cache writes into 30-minute and 12-hour rows with their pric
   queryClient.clear()
 })
 
-test('keeps one cache write row and no cache prices for OpenAI logs without 12-hour writes', () => {
+test('keeps the aggregate cache count and billed price for logs without a duration split', () => {
   const queryClient = renderDetails(
     {
       model_ratio: 5,
@@ -153,7 +188,12 @@ test('keeps one cache write row and no cache prices for OpenAI logs without 12-h
     },
     4000
   )
-  expect(rowValue('Cache Write')).toBe('1,500')
+  expect(screen.getByText('1,500').previousElementSibling).toHaveTextContent(
+    'Cache Write'
+  )
+  expect(screen.getByText('$12.5/M').previousElementSibling).toHaveTextContent(
+    'Cache Write'
+  )
   expect(screen.queryByText('Cache Write (30m)')).toBeNull()
   expect(screen.queryByText('Cache Creation (30m)')).toBeNull()
   expect(screen.queryByText('Cache Creation')).toBeNull()
@@ -173,7 +213,8 @@ test('shows matching GPT cache duration labels in billing details and the tier t
       billing_tokens: { p: 3, c: 972, cr: 1418, cc: 2133, cc12h: 0 },
       group_ratio: 1,
     },
-    3554
+    3554,
+    true
   )
   expect(
     screen.getByRole('columnheader', { name: 'Cache Write (30m)' })
@@ -205,7 +246,8 @@ test('shows explicitly free cache writes as zero in the tier table', () => {
       matched_tier: 'base',
       cache_creation_tokens: 100,
     },
-    200
+    200,
+    true
   )
   const table = within(screen.getByRole('table'))
   expect(
@@ -222,6 +264,67 @@ test('shows explicitly free cache writes as zero in the tier table', () => {
 })
 
 describe('usage facts billing details', () => {
+  test('keeps model rates and settled cost in USD when account balances use CNY', () => {
+    useSystemConfigStore.getState().setConfig({
+      currency: {
+        ...DEFAULT_CURRENCY_CONFIG,
+        quotaDisplayType: 'CNY',
+        usdExchangeRate: 7,
+      },
+    })
+    try {
+      const client = renderDetails({
+        model_ratio: 5,
+        completion_ratio: 5,
+        group_ratio: 0.1,
+        cache_ratio: 0.1,
+      })
+      expect(screen.getByText('$1/M')).toBeVisible()
+      expect(screen.getByText('$5/M')).toBeVisible()
+      expect(rowValue('Total Cost')).toBe('$0.01')
+      client.clear()
+    } finally {
+      useSystemConfigStore.setState(
+        useSystemConfigStore.getInitialState(),
+        true
+      )
+    }
+  })
+  test('keeps explicitly reported zero input, output and cache visible', () => {
+    const queryClient = renderDetails({ cache_tokens: 0 })
+    expect(rowValue('Input Tokens')).toBe('0')
+    expect(rowValue('Output Tokens')).toBe('0')
+    expect(rowValue('Cache Read')).toBe('0')
+    queryClient.clear()
+  })
+
+  test('shows the actually billed service tier without inferring a requested fast tier', () => {
+    const queryClient = renderDetails({
+      billed_service_tier: 'default',
+      service_tier_reported: true,
+    })
+    expect(rowValue('Billed service tier')).toBe('Standard')
+    queryClient.clear()
+  })
+
+  test('marks estimated usage and only shows reasoning counts when supplied', () => {
+    const queryClient = renderDetails(
+      { usage_estimated: true, reasoning_tokens: 24 },
+      100
+    )
+    expect(rowValue('Usage source')).toBe('Estimated usage')
+    expect(rowValue('Reasoning tokens (included in output)')).toBe('24')
+    queryClient.clear()
+  })
+
+  test('does not invent a reasoning count for older records', () => {
+    const queryClient = renderDetails({}, 100)
+    expect(
+      screen.queryByText('Reasoning tokens (included in output)')
+    ).not.toBeInTheDocument()
+    queryClient.clear()
+  })
+
   test('shows the settled image count and a per-image price', () => {
     const queryClient = renderDetails({
       billing_mode: 'tiered_expr',

@@ -1,0 +1,16 @@
+{
+  "effective_date": "2026-09-26",
+  "display_currency": "CNY",
+  "cny_per_usd": 7,
+  "ledger_currency": "USD",
+  "quota_per_usd": 500000,
+  "model_price_currency": "USD",
+  "usage_detail_rate_currency": "USD",
+  "options": {
+    "general_setting.quota_display_type": "CNY",
+    "USDExchangeRate": "7",
+    "Price": "7",
+    "TopupGroupRatio": "{\"default\":1}",
+    "payment_setting.amount_discount": "{}"
+  }
+}

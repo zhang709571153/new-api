@@ -1,0 +1,43 @@
+{
+  "checks": {
+    "codex_exit_zero": true,
+    "two_png_files": true,
+    "two_personal_image_logs": true,
+    "wallet_matches_usage": true,
+    "one_tool_charge_per_image": true,
+    "two_mcp_tools_succeeded": true,
+    "edit_used_generated_image": true,
+    "reply_contains_image_paths": true
+  },
+  "all_passed": true,
+  "same_key_as_codex": true,
+  "base_url": "http://127.0.0.1:19301",
+  "proxy_environment": false,
+  "seconds": 191.56,
+  "artifacts": [
+    {
+      "file": "C:\\Users\\chunhei\\.codex\\worktrees\\realyu-release-migration\\realyu-newapi-lab\\lab\\results\\cyberpunk-bbq-generation.png",
+      "bytes": 2755322,
+      "sha256": "374518b01f5f07942d3f29c271e740e7fd3a4500f7f2687f5ff06a4ed769470c",
+      "png": true,
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "file": "C:\\Users\\chunhei\\.codex\\worktrees\\realyu-release-migration\\realyu-newapi-lab\\lab\\results\\cyberpunk-bbq-edit.png",
+      "bytes": 2549097,
+      "sha256": "85c6aadb4554f917cba87303a882a9221092497f96adf6c3fc7995f8cd8e6423",
+      "png": true,
+      "width": 1672,
+      "height": 941
+    }
+  ],
+  "charged_quota_including_codex": 209344,
+  "image_charge": 157189,
+  "assistant_success_marker_exact": false,
+  "verification_note": "Revalidated recorded MCP execution, output files and actual edit input; exact assistant marker is informational because the model used visually similar non-ASCII characters. No image requests were repeated.",
+  "visual_review": {
+    "cat_and_bichon_running_cyberpunk_barbecue_shop": true,
+    "edit_changed_aprons_and_preserved_scene": true
+  }
+}

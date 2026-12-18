@@ -1,0 +1,104 @@
+{
+  "verified_at": "2026-09-24T02:32:36.599081+00:00",
+  "version": "realyu-provider-v2-20260924",
+  "binary_sha256": "85beaa9832f8f888219ef7ee959844ef6e6fff73f0bf240c08903a59ce3cb155",
+  "bridge_matches_release_after_newline_normalization": true,
+  "upstream_baseline": "v1.0.0-rc.40 (release candidate)",
+  "production_application_changed_or_restarted_this_test_turn": false,
+  "covered_acceptance_passed": true,
+  "public": {
+    "report": "e2ec81884f7/public-e2e.json",
+    "passed": 58,
+    "total": 58
+  },
+  "faults": {
+    "report": "faults-2ebf761a.json",
+    "passed": 21,
+    "total": 21,
+    "external_model_calls": 0,
+    "owned_ports_closed": true
+  },
+  "models": {
+    "report": "e2ec81884f7/models.json",
+    "passed": 2,
+    "total": 2,
+    "ratios": {
+      "gpt-6-sol": 3,
+      "gpt-6-astra": 6
+    }
+  },
+  "frontend": {
+    "passed": 2119,
+    "total": 2119,
+    "failed": 0,
+    "typecheck_passed": true,
+    "final_changed_files_tests_passed": 10,
+    "changed_files_lint_and_format_passed": true
+  },
+  "python": {
+    "command": "python -m unittest test_setup_client test_realyu_images test_image_bridge -q",
+    "cwd": "lab",
+    "passed": 14,
+    "total": 14
+  },
+  "go": {
+    "all_listed_commands_passed": true,
+    "commands": [
+      "go test ./controller -run '^(TestWorkspaceProviderFlow|TestTeamMVP|TestResponsesWebSocketInitialUpstreamRejectionRefundsReservation)$' -count=1",
+      "go test ./model -run '^(Test.*Quota.*|TestTokenCacheInitPreservesLiveQuotaAndFenceBlocksStaleSnapshot)$' -count=1",
+      "go test ./middleware -run '^(TestUserConcurrency.*|TestSessionCookieOriginGuard.*)$' -count=1"
+    ]
+  },
+  "browser_checks_passed": [
+    "minimal_home_navigation",
+    "registration_form",
+    "administrator_login",
+    "usd_workspace",
+    "same_key_revealed_again_after_reload",
+    "supplier_member_usage_attribution",
+    "logout_to_sign_in_without_expiry_toast"
+  ],
+  "image_visual_review": {
+    "generation_correct_scene": true,
+    "edit_correct_apron_colors": true,
+    "edit_preserves_subjects_and_composition": true,
+    "files": [
+      "e2ec81884f7/generation.png",
+      "e2ec81884f7/edit.png"
+    ]
+  },
+  "paid_calls": {
+    "images_and_codex_orchestration_usd": 0.499024,
+    "two_model_checks_usd": 0.000396,
+    "total_usd": 0.49942
+  },
+  "cleanup": {
+    "all_three_test_users_disabled_db_verified": true,
+    "test_user_ids": [
+      6,
+      7,
+      8
+    ],
+    "fault_processes_stopped": true,
+    "browser_test_session_logged_out": true
+  },
+  "global_lint": {
+    "current": {
+      "warning": 66,
+      "error": 182
+    },
+    "official_rc40": {
+      "warning": 66,
+      "error": 182
+    },
+    "new_diagnostics": []
+  },
+  "limitations": [
+    "Global lint retains upstream baseline errors",
+    "Full Go suite is not asserted clean",
+    "No 24-hour endurance or large-load test",
+    "No macOS/Linux native Codex E2E in this round",
+    "Existing database matrix not rerun because database application code was unchanged",
+    "Codex image tools are installer-configured compatibility tools, not a claim of native ChatGPT-login tool parity"
+  ]
+}

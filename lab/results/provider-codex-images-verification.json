@@ -1,0 +1,92 @@
+{
+  "checks": {
+    "codex_exit_zero": true,
+    "exactly_two_successful_mcp_calls": true,
+    "exactly_two_real_png_files": true,
+    "two_image_consumption_logs": true,
+    "member_token_owner_payer_attribution": true,
+    "owner_wallet_matches_member_key_usage": true,
+    "member_personal_wallet_untouched": true,
+    "member_allowance_decreased_by_charge": true,
+    "one_native_image_surcharge_each": true,
+    "edit_used_generated_image": true,
+    "no_shell_commands": true,
+    "no_codex_errors_or_reconnects": true,
+    "actual_dimensions_match_request": true,
+    "visual_original_scene_verified": true,
+    "visual_edit_apron_colors_and_scene_verified": true
+  },
+  "all_passed": true,
+  "failure": null,
+  "codex_version": "codex-cli 0.155.0-alpha.16",
+  "base_url": "http://127.0.0.1:20301/v1",
+  "same_member_key_for_text_and_images": true,
+  "client_proxy_environment": false,
+  "model": "gpt-6-luna",
+  "image_model": "gpt-image-2",
+  "requested_quality": "high",
+  "requested_size": "1536x1024",
+  "seconds": 170.42,
+  "owner_id": 17,
+  "member_id": 18,
+  "token_id": 12,
+  "charged_quota_including_codex": 315256,
+  "charged_usd_including_codex": 0.630512,
+  "image_charge_quota": 156837,
+  "image_log_ids": [
+    69,
+    72
+  ],
+  "consume_log_ids": [
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74
+  ],
+  "artifacts": [
+    {
+      "file": "C:\\Users\\chunhei\\.codex\\worktrees\\realyu-release-migration\\realyu-newapi-lab\\lab\\results\\provider-codex-images-generation.png",
+      "bytes": 2744137,
+      "sha256": "de1c32cf9de8d447b33f4efea75ae3a98f028adc48449161bdbbb5249735c379",
+      "png": true,
+      "width": 1536,
+      "height": 1024
+    },
+    {
+      "file": "C:\\Users\\chunhei\\.codex\\worktrees\\realyu-release-migration\\realyu-newapi-lab\\lab\\results\\provider-codex-images-edit.png",
+      "bytes": 2618607,
+      "sha256": "1b90633beb4d65e24ce0ea1110068ba58429c79992396a709a178466d1668d05",
+      "png": true,
+      "width": 1536,
+      "height": 1024
+    }
+  ],
+  "mcp_calls": [
+    {
+      "tool": "generate_image",
+      "status": "completed",
+      "error": null
+    },
+    {
+      "tool": "edit_image",
+      "status": "completed",
+      "error": null
+    }
+  ],
+  "member_personal_quota_before": 500000,
+  "member_personal_quota_after": 500000,
+  "image_channel_ids": [
+    5,
+    5
+  ],
+  "attempt": 2,
+  "first_attempt_report": "provider-codex-images-first-attempt.json",
+  "visual_review": "Both animals and the cyberpunk barbecue shop are clear; edit changes only the kitten apron to emerald green and Bichon apron to orange while preserving the scene."
+}

@@ -25,6 +25,7 @@ import { toast } from 'sonner'
 
 import { ErrorState } from '@/components/error-state'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { HeaderLogo } from '@/components/layout/components/header-logo'
 import { LoadingState } from '@/components/loading-state'
 import {
   Card,
@@ -289,17 +290,7 @@ export function SetupWizard() {
       </div>
       <div className='container mx-auto flex max-w-5xl flex-col gap-8 px-4 sm:px-6'>
         <div className='flex flex-col items-center gap-3'>
-          <div className='relative h-12 w-12'>
-            {systemConfigLoading ? (
-              <Skeleton className='absolute inset-0 rounded-full' />
-            ) : (
-              <img
-                src={logo}
-                alt={t('System logo')}
-                className='h-12 w-12 rounded-full object-cover shadow-sm'
-              />
-            )}
-          </div>
+          <HeaderLogo src={logo} loading={false} logoLoaded />
           {systemConfigLoading ? (
             <Skeleton className='h-7 w-40' />
           ) : (

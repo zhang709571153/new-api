@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // ---------------------------------------------------------------------------
@@ -30,6 +32,7 @@ import (
 type BillingSession struct {
 	relayInfo        *relaycommon.RelayInfo
 	funding          FundingSource
+	workspaceToken   bool
 	preConsumedQuota int    // 实际预扣额度（信任用户可能为 0）
 	tokenConsumed    int    // 令牌额度实际扣减量
 	extraReserved    int    // 发送前补充预扣的额度（订阅退款时需要单独回滚）
@@ -39,6 +42,34 @@ type BillingSession struct {
 	refunded         bool   // Refund 已调用
 	lang             string // 请求声明的语言，为空表示未声明
 	mu               sync.Mutex
+}
+
+func (s *BillingSession) recordWorkspaceAttributionLocked(actualQuota int) {
+	if s.relayInfo == nil || s.relayInfo.WorkspaceUserId <= 0 || strings.TrimSpace(s.relayInfo.RequestId) == "" {
+		return
+	}
+	fundingSource := s.relayInfo.FundingSource
+	if fundingSource == "" {
+		if s.funding != nil && s.funding.Source() == BillingSourceSubscription {
+			fundingSource = model.WorkspaceFundingPersonalSubscription
+		} else {
+			fundingSource = model.WorkspaceFundingPersonalWallet
+		}
+	}
+	attr := &model.WorkspaceUsageAttribution{
+		RequestId:     s.relayInfo.RequestId,
+		TokenId:       s.relayInfo.TokenId,
+		ActorUserId:   s.relayInfo.WorkspaceUserId,
+		FundingUserId: s.relayInfo.UserId,
+		FundingTeamId: s.relayInfo.FundingTeamId,
+		FundingGroup:  s.relayInfo.UsingGroup,
+		FundingSource: fundingSource,
+		Quota:         int64(max(0, actualQuota)),
+		CreatedAt:     common.GetTimestamp(),
+	}
+	if err := model.UpsertWorkspaceUsageAttribution(attr); err != nil {
+		common.SysError(common.LogText("failed to record workspace usage attribution (request_id=%s): %s", s.relayInfo.RequestId, err.Error()))
+	}
 }
 
 // Settle 根据实际消耗额度进行结算。
@@ -52,6 +83,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	}
 	delta := actualQuota - s.preConsumedQuota
 	if delta == 0 {
+		s.recordWorkspaceAttributionLocked(actualQuota)
 		s.settled = true
 		return nil
 	}
@@ -65,7 +97,11 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	// 2) 调整令牌额度
 	var tokenErr error
 	if !s.relayInfo.IsPlayground {
-		if delta > 0 {
+		if s.workspaceToken {
+			if s.relayInfo.FundingSource == model.WorkspaceFundingTeamSubscription {
+				tokenErr = model.AddWorkspaceTokenUsedQuota(s.relayInfo.TokenId, delta)
+			}
+		} else if delta > 0 {
 			tokenErr = model.DecreaseTokenQuota(s.relayInfo.TokenId, s.relayInfo.TokenKey, delta)
 		} else {
 			tokenErr = model.IncreaseTokenQuota(s.relayInfo.TokenId, s.relayInfo.TokenKey, -delta)
@@ -80,6 +116,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	if sub, ok := s.funding.(*SubscriptionFunding); ok {
 		s.relayInfo.SubscriptionPostDelta += sub.settledDelta
 	}
+	s.recordWorkspaceAttributionLocked(actualQuota)
 	s.settled = true
 	return tokenErr
 }
@@ -104,9 +141,12 @@ func (s *BillingSession) Refund(c *gin.Context) {
 	tokenId := s.relayInfo.TokenId
 	tokenKey := s.relayInfo.TokenKey
 	isPlayground := s.relayInfo.IsPlayground
+	workspaceToken := s.workspaceToken
+	fundingSource := s.relayInfo.FundingSource
 	tokenConsumed := s.tokenConsumed
 	extraReserved := s.extraReserved
 	subscriptionId := s.relayInfo.SubscriptionId
+	requestID := s.relayInfo.RequestId
 	funding := s.funding
 
 	gopool.Go(func() {
@@ -115,13 +155,19 @@ func (s *BillingSession) Refund(c *gin.Context) {
 			common.SysLog(common.LogText("error refunding billing source: %s", err.Error()))
 		}
 		if extraReserved > 0 && funding.Source() == BillingSourceSubscription && subscriptionId > 0 {
-			if err := model.PostConsumeUserSubscriptionDelta(subscriptionId, -int64(extraReserved)); err != nil {
+			if err := model.PostConsumeUserSubscriptionDelta(subscriptionId, -int64(extraReserved), requestID); err != nil {
 				common.SysLog(common.LogText("error refunding subscription extra reserved quota: %s", err.Error()))
 			}
 		}
 		// 2) 退还令牌额度
 		if tokenConsumed > 0 && !isPlayground {
-			if err := model.IncreaseTokenQuota(tokenId, tokenKey, tokenConsumed); err != nil {
+			if workspaceToken {
+				if fundingSource == model.WorkspaceFundingTeamSubscription {
+					if err := model.AddWorkspaceTokenUsedQuota(tokenId, -tokenConsumed); err != nil {
+						common.SysLog(common.LogText("error refunding workspace token quota: %s", err.Error()))
+					}
+				}
+			} else if err := model.IncreaseTokenQuota(tokenId, tokenKey, tokenConsumed); err != nil {
 				common.SysLog(common.LogText("error refunding token quota: %s", err.Error()))
 			}
 		}
@@ -143,8 +189,11 @@ func (s *BillingSession) needsRefundLocked() bool {
 	if s.tokenConsumed > 0 {
 		return true
 	}
-	// 订阅可能在 tokenConsumed=0 时仍预扣了额度
+	// 订阅或团队密钥个人钱包回退在 tokenConsumed=0 时仍预扣了额度
 	if sub, ok := s.funding.(*SubscriptionFunding); ok && sub.preConsumed > 0 {
+		return true
+	}
+	if w, ok := s.funding.(*WalletFunding); ok && w.consumed > 0 {
 		return true
 	}
 	return false
@@ -184,13 +233,14 @@ func (s *BillingSession) reserve(targetQuota int, requireAvailableQuota bool) er
 	if err := s.reserveFunding(delta, requireAvailableQuota); err != nil {
 		return err
 	}
-	if err := s.reserveToken(delta); err != nil {
+	tokenReserved, err := s.reserveToken(delta)
+	if err != nil {
 		s.rollbackFundingReserve(delta)
 		return err
 	}
 
 	s.preConsumedQuota += delta
-	s.tokenConsumed += delta
+	s.tokenConsumed += tokenReserved
 	s.extraReserved += delta
 	if requireAvailableQuota {
 		s.trusted = false
@@ -219,23 +269,37 @@ func (s *BillingSession) preConsume(c *gin.Context, quota int) *types.NewAPIErro
 
 	// ---- 1) 预扣令牌额度 ----
 	if effectiveQuota > 0 {
-		if err := PreConsumeTokenQuota(s.relayInfo, effectiveQuota); err != nil {
-			return types.NewErrorWithStatusCode(err, types.ErrorCodePreConsumeTokenQuotaFailed, http.StatusForbidden, types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
+		if s.workspaceToken {
+			if !s.relayInfo.IsPlayground && s.relayInfo.FundingSource == model.WorkspaceFundingTeamSubscription {
+				if err := model.AddWorkspaceTokenUsedQuota(s.relayInfo.TokenId, effectiveQuota); err != nil {
+					return types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
+				}
+				s.tokenConsumed = effectiveQuota
+			}
+		} else {
+			if err := PreConsumeTokenQuota(s.relayInfo, effectiveQuota); err != nil {
+				return types.NewErrorWithStatusCode(err, types.ErrorCodePreConsumeTokenQuotaFailed, http.StatusForbidden, types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
+			}
+			s.tokenConsumed = effectiveQuota
 		}
-		s.tokenConsumed = effectiveQuota
 	}
 
 	// ---- 2) 预扣资金来源 ----
 	if err := s.funding.PreConsume(effectiveQuota); err != nil {
 		// 预扣费失败，回滚令牌额度
 		if s.tokenConsumed > 0 && !s.relayInfo.IsPlayground {
-			if rollbackErr := model.IncreaseTokenQuota(s.relayInfo.TokenId, s.relayInfo.TokenKey, s.tokenConsumed); rollbackErr != nil {
+			var rollbackErr error
+			if s.workspaceToken {
+				rollbackErr = model.AddWorkspaceTokenUsedQuota(s.relayInfo.TokenId, -s.tokenConsumed)
+			} else {
+				rollbackErr = model.IncreaseTokenQuota(s.relayInfo.TokenId, s.relayInfo.TokenKey, s.tokenConsumed)
+			}
+			if rollbackErr != nil {
 				common.SysLog(common.LogText("error rolling back token quota (userId=%d, tokenId=%d, amount=%d, fundingErr=%s): %s",
 					s.relayInfo.UserId, s.relayInfo.TokenId, s.tokenConsumed, err.Error(), rollbackErr.Error()))
 			}
 			s.tokenConsumed = 0
 		}
-		// TODO: model 层应定义哨兵错误（如 ErrNoActiveSubscription），用 errors.Is 替代字符串匹配
 		if errors.Is(err, ErrInsufficientWalletQuota) {
 			userQuota, quotaErr := model.GetUserQuota(s.relayInfo.UserId, false)
 			if quotaErr != nil {
@@ -247,7 +311,8 @@ func (s *BillingSession) preConsume(c *gin.Context, quota int) *types.NewAPIErro
 				types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
 		}
 		errMsg := err.Error()
-		if strings.Contains(errMsg, "no active subscription") || strings.Contains(errMsg, "subscription quota insufficient") {
+		if errors.Is(err, model.ErrSubscriptionQuotaUnavailable) || errors.Is(err, model.ErrTeamSubscriptionUnavailable) ||
+			strings.Contains(errMsg, "no active subscription") || strings.Contains(errMsg, "subscription quota insufficient") {
 			return types.NewErrorWithStatusCode(errors.New(i18n.T(c, i18n.MsgQuotaSubscriptionInsufficient, map[string]any{"Error": errMsg})), types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
 		}
 		return types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
@@ -285,7 +350,7 @@ func (s *BillingSession) reserveFunding(delta int, requireAvailableQuota bool) e
 		funding.consumed += delta
 		return nil
 	case *SubscriptionFunding:
-		if err := model.PostConsumeUserSubscriptionDelta(funding.subscriptionId, int64(delta)); err != nil {
+		if err := model.ReserveUserSubscriptionDelta(funding.subscriptionId, int64(delta), funding.requestId); err != nil {
 			return types.NewErrorWithStatusCode(
 				errors.New(i18n.Translate(s.lang, i18n.MsgQuotaSubscriptionInsufficient, map[string]any{"Error": err.Error()})),
 				types.ErrorCodeInsufficientUserQuota,
@@ -309,24 +374,36 @@ func (s *BillingSession) rollbackFundingReserve(delta int) {
 			funding.consumed -= delta
 		}
 	case *SubscriptionFunding:
-		if err := model.PostConsumeUserSubscriptionDelta(funding.subscriptionId, -int64(delta)); err != nil {
+		if err := model.PostConsumeUserSubscriptionDelta(funding.subscriptionId, -int64(delta), funding.requestId); err != nil {
 			common.SysLog(common.LogText("error rolling back subscription funding reserve: %s", err.Error()))
 		}
 	}
 }
 
-func (s *BillingSession) reserveToken(delta int) error {
+func (s *BillingSession) reserveToken(delta int) (int, error) {
 	if delta <= 0 || s.relayInfo.IsPlayground {
-		return nil
+		return 0, nil
+	}
+	if s.workspaceToken {
+		if s.relayInfo.FundingSource != model.WorkspaceFundingTeamSubscription {
+			return 0, nil
+		}
+		if err := model.AddWorkspaceTokenUsedQuota(s.relayInfo.TokenId, delta); err != nil {
+			return 0, types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
+		}
+		return delta, nil
 	}
 	if err := PreConsumeTokenQuota(s.relayInfo, delta); err != nil {
-		return types.NewErrorWithStatusCode(err, types.ErrorCodePreConsumeTokenQuotaFailed, http.StatusForbidden, types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
+		return 0, types.NewErrorWithStatusCode(err, types.ErrorCodePreConsumeTokenQuotaFailed, http.StatusForbidden, types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
 	}
-	return nil
+	return delta, nil
 }
 
 // shouldTrust 统一信任额度检查，适用于钱包和订阅。
 func (s *BillingSession) shouldTrust(c *gin.Context) bool {
+	if s.workspaceToken {
+		return false
+	}
 	// 异步任务（ForcePreConsume=true）必须预扣全额，不允许信任旁路
 	if s.relayInfo.ForcePreConsume {
 		return false
@@ -366,6 +443,13 @@ func (s *BillingSession) syncRelayInfo() {
 	info := s.relayInfo
 	info.FinalPreConsumedQuota = s.preConsumedQuota
 	info.BillingSource = s.funding.Source()
+	if info.FundingSource == "" {
+		if info.BillingSource == BillingSourceSubscription {
+			info.FundingSource = model.WorkspaceFundingPersonalSubscription
+		} else {
+			info.FundingSource = model.WorkspaceFundingPersonalWallet
+		}
+	}
 
 	if sub, ok := s.funding.(*SubscriptionFunding); ok {
 		info.SubscriptionId = sub.subscriptionId
@@ -387,8 +471,15 @@ func (s *BillingSession) syncRelayInfo() {
 
 // NewBillingSession 根据用户计费偏好创建 BillingSession，处理 subscription_first / wallet_first 的回退。
 func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preConsumedQuota int) (*BillingSession, *types.NewAPIError) {
+	return NewBillingSessionWithGroupHook(c, relayInfo, preConsumedQuota, nil)
+}
+
+func NewBillingSessionWithGroupHook(c *gin.Context, relayInfo *relaycommon.RelayInfo, preConsumedQuota int, onPersonalGroupSwitch func(actorGroup string) (int, *types.NewAPIError)) (*BillingSession, *types.NewAPIError) {
 	if relayInfo == nil {
 		return nil, types.NewError(fmt.Errorf("relayInfo is nil"), types.ErrorCodeInvalidRequest, types.ErrOptionWithSkipRetry())
+	}
+	if relayInfo.WorkspaceUserId > 0 {
+		return newWorkspaceBillingSession(c, relayInfo, preConsumedQuota, onPersonalGroupSwitch)
 	}
 
 	pref := common.NormalizeBillingPreference(relayInfo.UserSetting.BillingPreference)
@@ -488,4 +579,203 @@ func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preCons
 		}
 		return session, nil
 	}
+}
+
+// newWorkspaceBillingSession enforces the strict 3-tier funding priority for
+// workspace team credentials (team_subscription -> personal_subscription ->
+// personal_wallet). Database failures abort immediately without falling back
+// to personal entitlements, and once chosen the funding snapshot is immutable
+// for the entire request, retries, and settlement.
+func newWorkspaceBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preConsumedQuota int, onPersonalGroupSwitch func(actorGroup string) (int, *types.NewAPIError)) (*BillingSession, *types.NewAPIError) {
+	actorID := relayInfo.WorkspaceUserId
+	teamID := relayInfo.WorkspaceTeamId
+	if teamID <= 0 {
+		member, team, err := model.FindWorkspaceMembership(actorID)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
+		}
+		if member != nil && team != nil {
+			teamID = team.ID
+			relayInfo.WorkspaceTeamId = teamID
+		}
+	}
+
+	// Tier 1: team_subscription
+	if teamID > 0 {
+		if relayInfo.PriceData.FreeModel {
+			teamEligible, freeCheckErr := model.CanTeamMemberUseFreeModel(teamID, actorID)
+			if freeCheckErr != nil {
+				return nil, types.NewError(freeCheckErr, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
+			}
+			if teamEligible {
+				relayInfo.FundingSource = model.WorkspaceFundingTeamSubscription
+				relayInfo.FundingTeamId = teamID
+				return nil, nil
+			}
+		} else {
+			subConsume := max(int64(preConsumedQuota), 1)
+			relayInfo.FundingSource = model.WorkspaceFundingTeamSubscription
+			relayInfo.FundingTeamId = teamID
+			teamSession := &BillingSession{
+				relayInfo:      relayInfo,
+				workspaceToken: true,
+				lang:           i18n.StatedLang(c),
+				funding: &SubscriptionFunding{
+					requestId:   relayInfo.RequestId,
+					userId:      relayInfo.UserId,
+					teamId:      teamID,
+					actorUserId: actorID,
+					modelName:   relayInfo.GetBillingModelName(),
+					amount:      subConsume,
+				},
+			}
+			teamErr := teamSession.funding.PreConsume(int(subConsume))
+			if teamErr == nil {
+				if subConsume > 0 && !relayInfo.IsPlayground {
+					if err := model.AddWorkspaceTokenUsedQuota(relayInfo.TokenId, int(subConsume)); err != nil {
+						common.SysLog(common.LogText("failed to record workspace token pre-consume used quota: %s", err.Error()))
+					} else {
+						teamSession.tokenConsumed = int(subConsume)
+					}
+				}
+				teamSession.preConsumedQuota = int(subConsume)
+				teamSession.syncRelayInfo()
+				return teamSession, nil
+			}
+			relayInfo.FundingSource = ""
+			relayInfo.FundingTeamId = 0
+			if !errors.Is(teamErr, model.ErrTeamSubscriptionUnavailable) {
+				return nil, types.NewError(teamErr, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
+			}
+		}
+	}
+
+	// Switch effective identity & group to actorID before personal fallback.
+	actorUser, err := model.GetUserCache(actorID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, types.NewErrorWithStatusCode(errors.New(i18n.T(c, i18n.MsgTokenInvalid)), types.ErrorCodeAccessDenied, http.StatusUnauthorized, types.ErrOptionWithSkipRetry())
+		}
+		return nil, types.NewError(err, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
+	}
+	if actorUser.Status != common.UserStatusEnabled {
+		return nil, types.NewErrorWithStatusCode(errors.New(i18n.T(c, i18n.MsgAuthUserBanned)), types.ErrorCodeAccessDenied, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+	}
+
+	prevGroup := relayInfo.UsingGroup
+	actorGroup := actorUser.Group
+	relayInfo.UserId = actorUser.Id
+	relayInfo.UserGroup = actorGroup
+	relayInfo.UsingGroup = actorGroup
+	relayInfo.TokenGroup = actorGroup
+	relayInfo.UserEmail = actorUser.Email
+	relayInfo.UserQuota = actorUser.Quota
+	relayInfo.UserSetting = actorUser.GetSetting()
+	relayInfo.FundingTeamId = 0
+	if c != nil {
+		actorUser.WriteContext(c)
+		c.Set("id", actorUser.Id)
+		c.Set("username", actorUser.Username)
+		common.SetContextKey(c, constant.ContextKeyUserGroup, actorGroup)
+		common.SetContextKey(c, constant.ContextKeyUsingGroup, actorGroup)
+		common.SetContextKey(c, constant.ContextKeyTokenGroup, actorGroup)
+		if c.Keys != nil {
+			delete(c.Keys, "auto_group")
+		}
+	}
+	if onPersonalGroupSwitch != nil && actorGroup != prevGroup {
+		updatedQuota, switchErr := onPersonalGroupSwitch(actorGroup)
+		if switchErr != nil {
+			return nil, switchErr
+		}
+		preConsumedQuota = updatedQuota
+	}
+	if relayInfo.PriceData.FreeModel {
+		hasPersonalSub, subCheckErr := model.HasActiveUserSubscription(actorID)
+		if subCheckErr != nil {
+			return nil, types.NewError(subCheckErr, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
+		}
+		if hasPersonalSub {
+			relayInfo.FundingSource = model.WorkspaceFundingPersonalSubscription
+		} else {
+			relayInfo.FundingSource = model.WorkspaceFundingPersonalWallet
+		}
+		return nil, nil
+	}
+
+	// Tier 2: personal_subscription (team_id = 0)
+	hasPersonalSub, subCheckErr := model.HasActiveUserSubscription(actorID)
+	if subCheckErr != nil {
+		return nil, types.NewError(subCheckErr, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
+	}
+	if hasPersonalSub {
+		subConsume := max(int64(preConsumedQuota), 1)
+		relayInfo.FundingSource = model.WorkspaceFundingPersonalSubscription
+		personalSubSession := &BillingSession{
+			relayInfo:      relayInfo,
+			workspaceToken: true,
+			lang:           i18n.StatedLang(c),
+			funding: &SubscriptionFunding{
+				requestId: relayInfo.RequestId,
+				userId:    actorID,
+				modelName: relayInfo.GetBillingModelName(),
+				amount:    subConsume,
+			},
+		}
+		pSubErr := personalSubSession.funding.PreConsume(int(subConsume))
+		if pSubErr == nil {
+			personalSubSession.preConsumedQuota = int(subConsume)
+			personalSubSession.syncRelayInfo()
+			return personalSubSession, nil
+		}
+		relayInfo.FundingSource = ""
+		if !errors.Is(pSubErr, model.ErrSubscriptionQuotaUnavailable) {
+			return nil, types.NewError(pSubErr, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
+		}
+		allowOverflow, overflowErr := model.UserActiveSubscriptionsAllowWalletOverflow(actorID)
+		if overflowErr != nil {
+			return nil, types.NewError(overflowErr, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
+		}
+		if !allowOverflow {
+			return nil, types.NewErrorWithStatusCode(
+				errors.New(i18n.T(c, i18n.MsgQuotaSubscriptionInsufficient, map[string]any{"Error": pSubErr.Error()})),
+				types.ErrorCodeInsufficientUserQuota,
+				http.StatusForbidden,
+				types.ErrOptionWithSkipRetry(),
+				types.ErrOptionWithNoRecordErrorLog(),
+			)
+		}
+	}
+
+	// Tier 3: personal_wallet
+	userQuota, quotaErr := model.GetUserQuota(actorID, false)
+	if quotaErr != nil {
+		return nil, types.NewError(quotaErr, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
+	}
+	if userQuota <= 0 {
+		return nil, types.NewErrorWithStatusCode(
+			errors.New(i18n.T(c, i18n.MsgQuotaUserInsufficient, map[string]any{"Remaining": logger.FormatQuota(userQuota)})),
+			types.ErrorCodeInsufficientUserQuota, http.StatusForbidden,
+			types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
+	}
+	if userQuota-preConsumedQuota < 0 {
+		return nil, types.NewErrorWithStatusCode(
+			errors.New(i18n.T(c, i18n.MsgQuotaPreConsumeInsufficient, map[string]any{"Remaining": logger.FormatQuota(userQuota), "Required": logger.FormatQuota(preConsumedQuota)})),
+			types.ErrorCodeInsufficientUserQuota, http.StatusForbidden,
+			types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
+	}
+	relayInfo.UserQuota = userQuota
+	relayInfo.FundingSource = model.WorkspaceFundingPersonalWallet
+
+	walletSession := &BillingSession{
+		relayInfo:      relayInfo,
+		workspaceToken: true,
+		funding:        &WalletFunding{userId: actorID},
+		lang:           i18n.StatedLang(c),
+	}
+	if apiErr := walletSession.preConsume(c, preConsumedQuota); apiErr != nil {
+		relayInfo.FundingSource = ""
+		return nil, apiErr
+	}
+	return walletSession, nil
 }

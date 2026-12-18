@@ -236,9 +236,13 @@ func main() {
 	if port == "" {
 		port = strconv.Itoa(*common.Port)
 	}
+	bindAddress := strings.TrimSpace(os.Getenv("BIND_ADDRESS"))
+	if bindAddress == "" {
+		bindAddress = host
+	}
 
 	srv := &http.Server{
-		Addr:    net.JoinHostPort(host, port),
+		Addr:    net.JoinHostPort(strings.Trim(bindAddress, "[]"), port),
 		Handler: server,
 	}
 

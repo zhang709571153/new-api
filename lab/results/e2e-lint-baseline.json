@@ -1,0 +1,11 @@
+{
+  "current": {
+    "warning": 66,
+    "error": 182
+  },
+  "official_rc40": {
+    "warning": 66,
+    "error": 182
+  },
+  "new_diagnostics": []
+}

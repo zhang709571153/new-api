@@ -16,21 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Crown, CalendarClock, Package } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import { Crown, CalendarClock, Package, Users } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
 import { GroupBadge } from '@/components/group-badge'
+import { StatusBadge } from '@/components/status-badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { formatQuota } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
-import { DEFAULT_CURRENCY_CONFIG } from '@/stores/system-config-store'
 
 import {
   paySubscriptionStripe,
@@ -39,7 +41,14 @@ import {
   paySubscriptionWaffoPancake,
   paySubscriptionBalance,
 } from '../../api'
-import { formatDuration, formatResetPeriod } from '../../lib'
+import {
+  calculatePlanBalanceQuota,
+  calculatePlanValueSummary,
+  formatDuration,
+  formatPlanPrice,
+  formatResetPeriod,
+  normalizePlanFundingScope,
+} from '../../lib'
 import type { PlanRecord } from '../../types'
 
 interface PaymentMethod {
@@ -59,6 +68,9 @@ interface Props {
   purchaseLimit?: number
   purchaseCount?: number
   userQuota?: number
+  alreadyOwnsTeam?: boolean
+  ownedTeamName?: string
+  onNavigateToTeam?: () => void
   onPurchaseSuccess?: () => void | Promise<void>
 }
 
@@ -67,17 +79,37 @@ export function SubscriptionPurchaseDialog(props: Props) {
   const { currency } = useSystemConfig()
   const [paying, setPaying] = useState(false)
   const [selectedEpayMethod, setSelectedEpayMethod] = useState('')
-
-  useEffect(() => {
-    if (props.open && props.epayMethods && props.epayMethods.length > 0) {
-      setSelectedEpayMethod(props.epayMethods[0].type)
-    } else if (!props.open) {
-      setSelectedEpayMethod('')
-    }
-  }, [props.open, props.epayMethods])
+  const [teamNameDraft, setTeamNameDraft] = useState<{
+    planId: number
+    value: string
+  }>({ planId: 0, value: '' })
 
   const plan = props.plan?.plan
   if (!plan) return null
+
+  const defaultEpayMethod = props.epayMethods?.[0]?.type || ''
+  const effectiveEpayMethod =
+    selectedEpayMethod &&
+    (props.epayMethods || []).some((m) => m.type === selectedEpayMethod)
+      ? selectedEpayMethod
+      : defaultEpayMethod
+  const teamName = teamNameDraft.planId === plan.id ? teamNameDraft.value : ''
+
+  const closeDialog = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setSelectedEpayMethod('')
+      setTeamNameDraft({ planId: 0, value: '' })
+    }
+    props.onOpenChange(nextOpen)
+  }
+
+  const fundingScope = normalizePlanFundingScope(plan.funding_scope)
+  const isTeamPlan = fundingScope === 'team'
+  const seatLimit = Number(plan.seat_limit || 0)
+  const weeklyAmount = Number(plan.weekly_amount || 0)
+  const totalAmount = Number(plan.total_amount || 0)
+  const priceText = formatPlanPrice(plan.price_amount, plan.currency)
+  const valueSummary = calculatePlanValueSummary(plan, currency)
 
   const hasStripe = props.enableStripe && !!plan.stripe_price_id
   const hasCreem = props.enableCreem && !!plan.creem_product_id
@@ -86,31 +118,34 @@ export function SubscriptionPurchaseDialog(props: Props) {
   const hasEpay =
     props.enableOnlineTopUp && (props.epayMethods || []).length > 0
   const hasAnyPayment = hasStripe || hasCreem || hasWaffoPancake || hasEpay
-  const totalAmount = Number(plan.total_amount || 0)
-  const price = Number(plan.price_amount || 0).toFixed(2)
-  const quotaPerUnit =
-    currency?.quotaPerUnit && currency.quotaPerUnit > 0
-      ? currency.quotaPerUnit
-      : DEFAULT_CURRENCY_CONFIG.quotaPerUnit
-  const balanceCost = Math.max(
-    0,
-    Math.ceil(Number(plan.price_amount || 0) * quotaPerUnit)
-  )
+
+  const balanceCost = calculatePlanBalanceQuota(plan, currency)
   const userQuota = Math.max(0, Number(props.userQuota || 0))
   const allowBalancePay = plan.allow_balance_pay !== false
   const insufficientBalance = userQuota < balanceCost
   const limitReached =
     (props.purchaseLimit || 0) > 0 &&
     (props.purchaseCount || 0) >= (props.purchaseLimit || 0)
+  const teamOwnedBlocked = isTeamPlan && Boolean(props.alreadyOwnsTeam)
+  const purchaseBlocked = limitReached || teamOwnedBlocked
+  const trimmedTeamName = isTeamPlan ? teamName.trim() : ''
+
+  const buildPayPayload = () => {
+    if (trimmedTeamName) {
+      return { plan_id: plan.id, team_name: trimmedTeamName }
+    }
+    return { plan_id: plan.id }
+  }
 
   const handlePayStripe = async () => {
+    if (purchaseBlocked) return
     setPaying(true)
     try {
-      const res = await paySubscriptionStripe({ plan_id: plan.id })
-      if (res.message === 'success' && res.data?.pay_link) {
+      const res = await paySubscriptionStripe(buildPayPayload())
+      if ((res.success || res.message === 'success') && res.data?.pay_link) {
         window.open(res.data.pay_link, '_blank')
         toast.success(t('Payment page opened'))
-        props.onOpenChange(false)
+        closeDialog(false)
       } else {
         handleServerError(res, t('Payment request failed'))
       }
@@ -122,13 +157,17 @@ export function SubscriptionPurchaseDialog(props: Props) {
   }
 
   const handlePayCreem = async () => {
+    if (purchaseBlocked) return
     setPaying(true)
     try {
-      const res = await paySubscriptionCreem({ plan_id: plan.id })
-      if (res.message === 'success' && res.data?.checkout_url) {
+      const res = await paySubscriptionCreem(buildPayPayload())
+      if (
+        (res.success || res.message === 'success') &&
+        res.data?.checkout_url
+      ) {
         window.open(res.data.checkout_url, '_blank')
         toast.success(t('Payment page opened'))
-        props.onOpenChange(false)
+        closeDialog(false)
       } else {
         handleServerError(res, t('Payment request failed'))
       }
@@ -142,10 +181,14 @@ export function SubscriptionPurchaseDialog(props: Props) {
   // In-tab redirect (not window.open) — user-gesture context is lost
   // across the await, so a popup would be blocked. Same as the wallet hook.
   const handlePayWaffoPancake = async () => {
+    if (purchaseBlocked) return
     setPaying(true)
     try {
-      const res = await paySubscriptionWaffoPancake({ plan_id: plan.id })
-      if (res.message === 'success' && res.data?.checkout_url) {
+      const res = await paySubscriptionWaffoPancake(buildPayPayload())
+      if (
+        (res.success || res.message === 'success') &&
+        res.data?.checkout_url
+      ) {
         toast.success(t('Redirecting to payment page...'))
         window.location.href = res.data.checkout_url
       } else {
@@ -163,17 +206,18 @@ export function SubscriptionPurchaseDialog(props: Props) {
     /^((?!chrome|android).)*safari/i.test(navigator.userAgent)
 
   const handlePayEpay = async () => {
-    if (!selectedEpayMethod) {
+    if (purchaseBlocked) return
+    if (!effectiveEpayMethod) {
       toast.error(t('Please select a payment method'))
       return
     }
     setPaying(true)
     try {
       const res = await paySubscriptionEpay({
-        plan_id: plan.id,
-        payment_method: selectedEpayMethod,
+        ...buildPayPayload(),
+        payment_method: effectiveEpayMethod,
       })
-      if (res.message === 'success' && res.url) {
+      if ((res.success || res.message === 'success') && res.url) {
         const form = document.createElement('form')
         form.action = res.url
         form.method = 'POST'
@@ -189,9 +233,9 @@ export function SubscriptionPurchaseDialog(props: Props) {
         })
         document.body.appendChild(form)
         form.submit()
-        document.body.removeChild(form)
+        form.remove()
         toast.success(t('Payment initiated'))
-        props.onOpenChange(false)
+        closeDialog(false)
       } else {
         handleServerError(res, t('Payment request failed'))
       }
@@ -203,17 +247,18 @@ export function SubscriptionPurchaseDialog(props: Props) {
   }
 
   const handlePayBalance = async () => {
+    if (purchaseBlocked) return
     if (!allowBalancePay) {
       toast.error(t('This plan does not allow balance redemption'))
       return
     }
     setPaying(true)
     try {
-      const res = await paySubscriptionBalance({ plan_id: plan.id })
+      const res = await paySubscriptionBalance(buildPayPayload())
       if (res.success) {
         toast.success(t('Subscription purchased successfully'))
         void props.onPurchaseSuccess?.()
-        props.onOpenChange(false)
+        closeDialog(false)
       } else {
         handleServerError(res, t('Payment request failed'))
       }
@@ -224,14 +269,23 @@ export function SubscriptionPurchaseDialog(props: Props) {
     }
   }
 
+  const handleGoToTeam = () => {
+    closeDialog(false)
+    if (props.onNavigateToTeam) {
+      props.onNavigateToTeam()
+      return
+    }
+    window.location.assign('/team')
+  }
+
   return (
     <Dialog
       open={props.open}
-      onOpenChange={props.onOpenChange}
+      onOpenChange={closeDialog}
       title={
         <>
           <Crown className='h-5 w-5' />
-          {t('Purchase Subscription')}
+          {isTeamPlan ? t('Purchase Team Plan') : t('Purchase Subscription')}
         </>
       }
       contentClassName='max-sm:w-[calc(100vw-1.5rem)] sm:max-w-md'
@@ -241,13 +295,20 @@ export function SubscriptionPurchaseDialog(props: Props) {
     >
       <div className='space-y-3 sm:space-y-4'>
         <div className='bg-muted/50 space-y-2.5 rounded-lg border p-3 sm:space-y-3 sm:p-4'>
-          <div className='flex justify-between'>
+          <div className='flex items-center justify-between gap-2'>
             <span className='text-muted-foreground text-sm'>
               {t('Plan Name')}
             </span>
-            <span className='max-w-[200px] truncate text-sm font-medium'>
-              {plan.title}
-            </span>
+            <div className='flex min-w-0 items-center gap-1.5'>
+              <span className='max-w-[180px] truncate text-sm font-medium'>
+                {plan.title}
+              </span>
+              <StatusBadge
+                label={isTeamPlan ? t('Team') : t('Personal')}
+                variant={isTeamPlan ? 'info' : 'neutral'}
+                copyable={false}
+              />
+            </div>
           </div>
           <div className='flex items-center justify-between'>
             <span className='text-muted-foreground text-sm'>
@@ -258,6 +319,27 @@ export function SubscriptionPurchaseDialog(props: Props) {
               {formatDuration(plan, t)}
             </span>
           </div>
+          {isTeamPlan && seatLimit > 0 && (
+            <div className='flex items-center justify-between'>
+              <span className='text-muted-foreground text-sm'>
+                {t('Team Seats')}
+              </span>
+              <span className='flex items-center gap-1 text-sm font-medium'>
+                <Users className='h-3.5 w-3.5' />
+                {t('{{count}} seats (incl. owner)', { count: seatLimit })}
+              </span>
+            </div>
+          )}
+          {weeklyAmount > 0 && (
+            <div className='flex items-center justify-between'>
+              <span className='text-muted-foreground text-sm'>
+                {t('Weekly Quota')}
+              </span>
+              <span className='text-sm font-medium'>
+                {formatQuota(weeklyAmount)}
+              </span>
+            </div>
+          )}
           {formatResetPeriod(plan, t) !== t('No Reset') && (
             <div className='flex justify-between'>
               <span className='text-muted-foreground text-sm'>
@@ -275,6 +357,19 @@ export function SubscriptionPurchaseDialog(props: Props) {
               {totalAmount > 0 ? formatQuota(totalAmount) : t('Unlimited')}
             </span>
           </div>
+          {valueSummary && (
+            <div className='flex items-center justify-between'>
+              <span className='text-muted-foreground text-sm'>
+                {t('Quota Value')}
+              </span>
+              <span className='text-xs font-semibold text-emerald-600 dark:text-emerald-400'>
+                {t('Equivalent to {{cost}} per {{base}} quota', {
+                  cost: valueSummary.costLabel,
+                  base: valueSummary.baseLabel,
+                })}
+              </span>
+            </div>
+          )}
           {plan.upgrade_group && (
             <div className='flex items-center justify-between'>
               <span className='text-muted-foreground text-sm'>
@@ -286,9 +381,58 @@ export function SubscriptionPurchaseDialog(props: Props) {
           <Separator />
           <div className='flex items-center justify-between'>
             <span className='text-sm font-medium'>{t('Amount Due')}</span>
-            <span className='text-primary text-lg font-bold'>${price}</span>
+            <span className='text-primary text-lg font-bold'>{priceText}</span>
           </div>
         </div>
+
+        {teamOwnedBlocked && (
+          <Alert variant='destructive'>
+            <AlertDescription className='space-y-2'>
+              <p>
+                {props.ownedTeamName
+                  ? t(
+                      'You already own team "{{name}}". Each account can own one active team at a time.',
+                      { name: props.ownedTeamName }
+                    )
+                  : t(
+                      'You already own a team. Each account can own one active team at a time.'
+                    )}
+              </p>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                onClick={handleGoToTeam}
+              >
+                {t('Go to My Team')}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {isTeamPlan && !teamOwnedBlocked && (
+          <div className='space-y-2 rounded-md border p-3'>
+            <Label htmlFor='team-purchase-name' className='text-xs font-medium'>
+              {t('Team Name (optional)')}
+            </Label>
+            <Input
+              id='team-purchase-name'
+              value={teamName}
+              onChange={(e) =>
+                setTeamNameDraft({ planId: plan.id, value: e.target.value })
+              }
+              maxLength={40}
+              disabled={paying}
+              placeholder={t('Leave blank to use default team name')}
+              className='h-9'
+            />
+            <p className='text-muted-foreground text-xs'>
+              {t(
+                'Your team and shared subscription are created automatically after payment succeeds.'
+              )}
+            </p>
+          </div>
+        )}
 
         {limitReached && (
           <Alert variant='destructive'>
@@ -322,10 +466,14 @@ export function SubscriptionPurchaseDialog(props: Props) {
             )
           )}
           <Button
+            type='button'
             variant='outline'
             onClick={handlePayBalance}
             disabled={
-              paying || limitReached || !allowBalancePay || insufficientBalance
+              paying ||
+              purchaseBlocked ||
+              !allowBalancePay ||
+              insufficientBalance
             }
           >
             {t('Pay with Balance')}
@@ -341,30 +489,33 @@ export function SubscriptionPurchaseDialog(props: Props) {
               <div className='grid grid-cols-2 gap-2 sm:flex'>
                 {hasStripe && (
                   <Button
+                    type='button'
                     variant='outline'
                     className='flex-1'
                     onClick={handlePayStripe}
-                    disabled={paying || limitReached}
+                    disabled={paying || purchaseBlocked}
                   >
                     Stripe
                   </Button>
                 )}
                 {hasCreem && (
                   <Button
+                    type='button'
                     variant='outline'
                     className='flex-1'
                     onClick={handlePayCreem}
-                    disabled={paying || limitReached}
+                    disabled={paying || purchaseBlocked}
                   >
                     Creem
                   </Button>
                 )}
                 {hasWaffoPancake && (
                   <Button
+                    type='button'
                     variant='outline'
                     className='flex-1'
                     onClick={handlePayWaffoPancake}
-                    disabled={paying || limitReached}
+                    disabled={paying || purchaseBlocked}
                   >
                     Waffo Pancake
                   </Button>
@@ -378,14 +529,15 @@ export function SubscriptionPurchaseDialog(props: Props) {
                     value: m.type,
                     label: m.name || m.type,
                   }))}
-                  value={selectedEpayMethod}
+                  value={effectiveEpayMethod}
                   onValueChange={(v) => v !== null && setSelectedEpayMethod(v)}
-                  disabled={limitReached}
+                  disabled={purchaseBlocked}
                   className='flex-1'
                 />
                 <Button
+                  type='button'
                   onClick={handlePayEpay}
-                  disabled={paying || !selectedEpayMethod || limitReached}
+                  disabled={paying || !effectiveEpayMethod || purchaseBlocked}
                 >
                   {t('Pay')}
                 </Button>

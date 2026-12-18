@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
@@ -11,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 	hosttypes "github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/sjson"
 )
 
 // TieredResultWrapper wraps billingexpr.TieredResult for use at the service layer.
@@ -251,6 +253,16 @@ func TryTieredSettle(relayInfo *relaycommon.RelayInfo, params billingexpr.TokenP
 	if relayInfo.BillingRequestInput != nil {
 		requestInput = *relayInfo.BillingRequestInput
 	}
+	// Codex may serve Standard even when Priority was requested. Reserve using
+	// the requested tier, but settle only the tier actually delivered. Keep the
+	// frozen original body intact for retries and audit; missing evidence must
+	// never create an unverified speed surcharge.
+	if relayInfo.ChannelMeta != nil && relayInfo.ChannelType == constant.ChannelTypeCodex {
+		body, err := sjson.SetBytes(requestInput.Body, "service_tier", codexBillingServiceTier(relayInfo))
+		if err == nil {
+			requestInput.Body = body
+		}
+	}
 	if relayInfo.BillingImageCount != nil {
 		requestInput.ImageCount = relayInfo.BillingImageCount
 	} else if snap.EstimatedImageCount != nil {
@@ -272,6 +284,16 @@ func TryTieredSettle(relayInfo *relaycommon.RelayInfo, params billingexpr.TokenP
 	noteQuotaClamp(relayInfo, tr.Clamp)
 
 	return true, tr.ActualQuotaAfterGroup, &tr
+}
+
+func codexBillingServiceTier(info *relaycommon.RelayInfo) string {
+	if info.ResponseServiceTier != nil {
+		switch *info.ResponseServiceTier {
+		case "default", "priority", "fast", "flex", "scale":
+			return *info.ResponseServiceTier
+		}
+	}
+	return "default"
 }
 
 // A failed evaluation retains the reservation and its estimated billing unit.

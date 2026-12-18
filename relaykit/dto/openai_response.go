@@ -400,6 +400,7 @@ type OpenAIResponsesResponse struct {
 	Instructions       json.RawMessage    `json:"instructions"`
 	MaxOutputTokens    int                `json:"max_output_tokens"`
 	Model              string             `json:"model"`
+	ServiceTier        *string            `json:"service_tier,omitempty"`
 	Output             []ResponsesOutput  `json:"output"`
 	ParallelToolCalls  bool               `json:"parallel_tool_calls"`
 	PreviousResponseID json.RawMessage    `json:"previous_response_id"`

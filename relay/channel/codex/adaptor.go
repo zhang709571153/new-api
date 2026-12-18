@@ -55,6 +55,14 @@ func (a *Adaptor) ConvertEmbeddingRequest(c *gin.Context, info *relaycommon.Rela
 func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.OpenAIResponsesRequest) (any, error) {
 	isCompact := info != nil && info.RelayMode == relayconstant.RelayModeResponsesCompact
 
+	// Codex accepts developer instructions in input, while API clients may send
+	// the equivalent system role. Keep image content and tool items untouched.
+	input, err := normalizeCodexInputRoles(request.Input)
+	if err != nil {
+		return nil, err
+	}
+	request.Input = input
+
 	if info != nil && info.ChannelSetting.SystemPrompt != "" {
 		systemPrompt := info.ChannelSetting.SystemPrompt
 
@@ -107,6 +115,28 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 	request.FrequencyPenalty = nil
 	request.PresencePenalty = nil
 	return request, nil
+}
+
+func normalizeCodexInputRoles(input json.RawMessage) (json.RawMessage, error) {
+	if !strings.HasPrefix(strings.TrimSpace(string(input)), "[") {
+		return input, nil
+	}
+	var items []map[string]json.RawMessage
+	if err := common.Unmarshal(input, &items); err != nil {
+		return nil, err
+	}
+	changed := false
+	for _, item := range items {
+		var role string
+		if err := common.Unmarshal(item["role"], &role); err == nil && role == "system" {
+			item["role"] = json.RawMessage(`"developer"`)
+			changed = true
+		}
+	}
+	if !changed {
+		return input, nil
+	}
+	return common.Marshal(items)
 }
 
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {

@@ -1,0 +1,9 @@
+{
+  "test": "single real image usage audit",
+  "completed": false,
+  "cleanup": {
+    "owner": true,
+    "member": true
+  },
+  "failure": "HTTPError"
+}

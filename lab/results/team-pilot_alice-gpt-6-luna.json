@@ -1,0 +1,18 @@
+{
+  "member": "pilot_alice",
+  "model": "gpt-6-luna",
+  "http_status": 200,
+  "base_url": "http://127.0.0.1:19301",
+  "proxy_environment": false,
+  "completed": true,
+  "usage": {
+    "input_tokens": 23,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0
+    },
+    "output_tokens": 10,
+    "total_tokens": 33
+  },
+  "text": "REALYU-TEAM-OK"
+}

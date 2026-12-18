@@ -69,7 +69,12 @@ func GetUserQuotaDates(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	dates, err := model.GetQuotaDataByUserId(userId, startTimestamp, endTimestamp)
+	scope, err := model.ResolveWorkspaceUsageScope(userId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	dates, err := model.GetQuotaDataByUserId(userId, startTimestamp, endTimestamp, scope)
 	if err != nil {
 		common.ApiError(c, err)
 		return

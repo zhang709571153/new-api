@@ -1,8 +1,11 @@
 package controller
 
 import (
+	"errors"
+	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -23,7 +26,47 @@ type BillingPreferenceRequest struct {
 }
 
 type SubscriptionBalancePayRequest struct {
-	PlanId int `json:"plan_id"`
+	PlanId   int    `json:"plan_id"`
+	TeamName string `json:"team_name"`
+}
+
+type SubscriptionOrderItemDTO struct {
+	Id              int     `json:"id"`
+	UserId          int     `json:"user_id"`
+	PlanId          int     `json:"plan_id"`
+	PlanTitle       string  `json:"plan_title"`
+	Money           float64 `json:"money"`
+	Currency        string  `json:"currency"`
+	FundingScope    string  `json:"funding_scope"`
+	SeatLimit       int     `json:"seat_limit"`
+	WeeklyAmount    int64   `json:"weekly_amount"`
+	TeamId          int     `json:"team_id"`
+	TeamName        string  `json:"team_name"`
+	TradeNo         string  `json:"trade_no"`
+	PaymentMethod   string  `json:"payment_method"`
+	PaymentProvider string  `json:"payment_provider"`
+	Status          string  `json:"status"`
+	CreateTime      int64   `json:"create_time"`
+	CompleteTime    int64   `json:"complete_time"`
+}
+
+func validateSubscriptionPurchasePrecheck(c *gin.Context, userId int, plan *model.SubscriptionPlan, teamName string) bool {
+	if utf8.RuneCountInString(strings.TrimSpace(teamName)) > 40 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Team name cannot exceed 40 characters"))
+		return false
+	}
+	if plan != nil && plan.IsTeamScope() {
+		ownsTeam, err := model.UserOwnsWorkspaceTeam(userId)
+		if err != nil {
+			common.ApiError(c, err)
+			return false
+		}
+		if ownsTeam {
+			common.ApiErrorStatus(c, http.StatusBadRequest, model.ErrTeamAlreadyOwned)
+			return false
+		}
+	}
+	return true
 }
 
 // ---- User APIs ----
@@ -54,13 +97,13 @@ func GetSubscriptionSelf(c *gin.Context) {
 	settingMap, _ := model.GetUserSetting(userId, false)
 	pref := common.NormalizeBillingPreference(settingMap.BillingPreference)
 
-	// Get all subscriptions (including expired)
-	allSubscriptions, err := model.GetAllUserSubscriptions(userId)
+	// Get all personal subscriptions (including expired)
+	allSubscriptions, err := model.GetAllPersonalUserSubscriptions(userId)
 	if err != nil {
 		allSubscriptions = []model.SubscriptionSummary{}
 	}
 
-	// Get active subscriptions for backward compatibility
+	// Get active personal subscriptions for backward compatibility
 	activeSubscriptions, err := model.GetAllActiveUserSubscriptions(userId)
 	if err != nil {
 		activeSubscriptions = []model.SubscriptionSummary{}
@@ -71,6 +114,46 @@ func GetSubscriptionSelf(c *gin.Context) {
 		"subscriptions":      activeSubscriptions, // all active subscriptions
 		"all_subscriptions":  allSubscriptions,    // all subscriptions including expired
 	})
+}
+
+func GetSubscriptionSelfOrders(c *gin.Context) {
+	userId := c.GetInt("id")
+	orders, titles, err := model.GetUserSubscriptionOrders(userId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	items := make([]SubscriptionOrderItemDTO, 0, len(orders))
+	for _, order := range orders {
+		currency := strings.ToUpper(strings.TrimSpace(order.Currency))
+		if currency == "" {
+			currency = "USD"
+		}
+		scope := strings.ToLower(strings.TrimSpace(order.FundingScope))
+		if scope == "" {
+			scope = model.SubscriptionFundingScopePersonal
+		}
+		items = append(items, SubscriptionOrderItemDTO{
+			Id:              order.Id,
+			UserId:          order.UserId,
+			PlanId:          order.PlanId,
+			PlanTitle:       titles[order.PlanId],
+			Money:           order.Money,
+			Currency:        currency,
+			FundingScope:    scope,
+			SeatLimit:       order.SeatLimit,
+			WeeklyAmount:    order.WeeklyAmount,
+			TeamId:          order.TeamId,
+			TeamName:        order.TeamName,
+			TradeNo:         order.TradeNo,
+			PaymentMethod:   order.PaymentMethod,
+			PaymentProvider: order.PaymentProvider,
+			Status:          order.Status,
+			CreateTime:      order.CreateTime,
+			CompleteTime:    order.CompleteTime,
+		})
+	}
+	common.ApiSuccess(c, items)
 }
 
 func UpdateSubscriptionPreference(c *gin.Context) {
@@ -108,7 +191,15 @@ func SubscriptionRequestBalancePay(c *gin.Context) {
 		return
 	}
 
-	if err := model.PurchaseSubscriptionWithBalance(userId, req.PlanId); err != nil {
+	if utf8.RuneCountInString(strings.TrimSpace(req.TeamName)) > 40 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Team name cannot exceed 40 characters"))
+		return
+	}
+	if err := model.PurchaseSubscriptionWithBalance(userId, req.PlanId, req.TeamName); err != nil {
+		if errors.Is(err, model.ErrTeamAlreadyOwned) {
+			common.ApiErrorStatus(c, http.StatusBadRequest, model.ErrTeamAlreadyOwned)
+			return
+		}
 		common.ApiError(c, err)
 		return
 	}
@@ -160,10 +251,36 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorT(c, "Price cannot exceed 9999")
 		return
 	}
-	if req.Plan.Currency == "" {
-		req.Plan.Currency = "USD"
+	currency := strings.ToUpper(strings.TrimSpace(req.Plan.Currency))
+	if currency == "" {
+		currency = "USD"
 	}
-	req.Plan.Currency = "USD"
+	if currency != "USD" && currency != "CNY" {
+		common.ApiErrorT(c, "Unsupported currency")
+		return
+	}
+	req.Plan.Currency = currency
+	scope := strings.ToLower(strings.TrimSpace(req.Plan.FundingScope))
+	if scope == "" {
+		scope = model.SubscriptionFundingScopePersonal
+	}
+	if scope != model.SubscriptionFundingScopePersonal && scope != model.SubscriptionFundingScopeTeam {
+		common.ApiErrorT(c, "Invalid funding scope")
+		return
+	}
+	req.Plan.FundingScope = scope
+	if scope == model.SubscriptionFundingScopePersonal {
+		if req.Plan.SeatLimit < 0 {
+			common.ApiErrorT(c, "Invalid seat limit")
+			return
+		}
+		req.Plan.SeatLimit = 0
+	} else {
+		if req.Plan.SeatLimit < 1 || req.Plan.SeatLimit > 1000 {
+			common.ApiErrorT(c, "Team seat limit must be between 1 and 1000")
+			return
+		}
+	}
 	if req.Plan.AllowBalancePay == nil {
 		req.Plan.AllowBalancePay = common.GetPointer(true)
 	}
@@ -182,6 +299,14 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 	}
 	if req.Plan.TotalAmount < 0 {
 		common.ApiErrorT(c, "Total quota cannot be negative")
+		return
+	}
+	if req.Plan.WeeklyAmount < 0 {
+		common.ApiErrorT(c, "Weekly quota cannot be negative")
+		return
+	}
+	if req.Plan.WeeklyAmount > 0 && req.Plan.WeeklyAmount > req.Plan.TotalAmount {
+		common.ApiErrorT(c, "Weekly quota cannot exceed total quota")
 		return
 	}
 	req.Plan.UpgradeGroup = strings.TrimSpace(req.Plan.UpgradeGroup)
@@ -240,10 +365,36 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 		return
 	}
 	req.Plan.Id = id
-	if req.Plan.Currency == "" {
-		req.Plan.Currency = "USD"
+	currency := strings.ToUpper(strings.TrimSpace(req.Plan.Currency))
+	if currency == "" {
+		currency = "USD"
 	}
-	req.Plan.Currency = "USD"
+	if currency != "USD" && currency != "CNY" {
+		common.ApiErrorT(c, "Unsupported currency")
+		return
+	}
+	req.Plan.Currency = currency
+	scope := strings.ToLower(strings.TrimSpace(req.Plan.FundingScope))
+	if scope == "" {
+		scope = model.SubscriptionFundingScopePersonal
+	}
+	if scope != model.SubscriptionFundingScopePersonal && scope != model.SubscriptionFundingScopeTeam {
+		common.ApiErrorT(c, "Invalid funding scope")
+		return
+	}
+	req.Plan.FundingScope = scope
+	if scope == model.SubscriptionFundingScopePersonal {
+		if req.Plan.SeatLimit < 0 {
+			common.ApiErrorT(c, "Invalid seat limit")
+			return
+		}
+		req.Plan.SeatLimit = 0
+	} else {
+		if req.Plan.SeatLimit < 1 || req.Plan.SeatLimit > 1000 {
+			common.ApiErrorT(c, "Team seat limit must be between 1 and 1000")
+			return
+		}
+	}
 	if req.Plan.DurationUnit == "" {
 		req.Plan.DurationUnit = model.SubscriptionDurationMonth
 	}
@@ -256,6 +407,14 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 	}
 	if req.Plan.TotalAmount < 0 {
 		common.ApiErrorT(c, "Total quota cannot be negative")
+		return
+	}
+	if req.Plan.WeeklyAmount < 0 {
+		common.ApiErrorT(c, "Weekly quota cannot be negative")
+		return
+	}
+	if req.Plan.WeeklyAmount > 0 && req.Plan.WeeklyAmount > req.Plan.TotalAmount {
+		common.ApiErrorT(c, "Weekly quota cannot exceed total quota")
 		return
 	}
 	req.Plan.UpgradeGroup = strings.TrimSpace(req.Plan.UpgradeGroup)
@@ -295,6 +454,9 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 			"waffo_pancake_product_id":   req.Plan.WaffoPancakeProductId,
 			"max_purchase_per_user":      req.Plan.MaxPurchasePerUser,
 			"total_amount":               req.Plan.TotalAmount,
+			"funding_scope":              req.Plan.FundingScope,
+			"seat_limit":                 req.Plan.SeatLimit,
+			"weekly_amount":              req.Plan.WeeklyAmount,
 			"upgrade_group":              req.Plan.UpgradeGroup,
 			"downgrade_group":            req.Plan.DowngradeGroup,
 			"quota_reset_period":         req.Plan.QuotaResetPeriod,

@@ -1,0 +1,9 @@
+{
+  "version": "realyu-provider-v3.7-20260924",
+  "checks": {
+    "/static/js/index.631417990a.js": true,
+    "/static/js/async/73591.3d699dd8b3.js": true
+  },
+  "all_passed": true,
+  "browser_visual_check": "blocked: CUA tab accessibility calls repeatedly timed out; this is HTTP asset verification only"
+}

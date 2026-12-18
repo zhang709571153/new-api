@@ -1,0 +1,16 @@
+{
+  "checks": {
+    "users_existing_records_preserved": true,
+    "tokens_existing_records_preserved": true,
+    "logs_existing_records_preserved": true,
+    "sqlite_integrity": true,
+    "no_staged_workspaces_copied": true
+  },
+  "old_counts": {
+    "users": 5,
+    "tokens": 4,
+    "logs": 52
+  },
+  "all_passed": true,
+  "source": "fresh production database, never staging fixture"
+}

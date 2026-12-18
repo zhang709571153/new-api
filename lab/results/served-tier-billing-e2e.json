@@ -1,0 +1,135 @@
+{
+  "checks": {
+    "two_successful_calls": true,
+    "actual_tier_prices_match": true,
+    "tier_audit_matches_response": true,
+    "wallet_matches_ledger": true,
+    "bounded_spend": true
+  },
+  "requests": [
+    {
+      "requested": "default",
+      "served": "default",
+      "expected_quota": 26,
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_046a2bde13326fb9016ab4db97d5bc87d0b91de17b40b20230": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 1011,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 1011,
+              "output_tokens": 0
+            },
+            "msg_046a2bde13326fb9016ab4db99419887d084b27d032655f33d": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 8,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 1021,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 1026
+      }
+    },
+    {
+      "requested": "priority",
+      "served": "default",
+      "expected_quota": 26,
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_030843fca34f863c016ab4db9b934887d0af41b897191674e8": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 1011,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 1011,
+              "output_tokens": 0
+            },
+            "msg_030843fca34f863c016ab4db9c11ac87d0b2ebb3d66e7800ed": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 8,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 1021,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 1026
+      }
+    }
+  ],
+  "cleanup": {
+    "owner": true,
+    "member": true
+  },
+  "all_passed": true,
+  "log_ids": [
+    190,
+    191
+  ],
+  "charged_usd": 0.000104
+}

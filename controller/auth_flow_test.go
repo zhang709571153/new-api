@@ -659,7 +659,7 @@ func setupAuthFlowControllerTest(t *testing.T) *authFlowTestOAuthProvider {
 	previousType := common.MainDatabaseType()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.AuthFlow{}, &model.User{}, &model.UserSession{}, &model.AuditLog{}))
+	require.NoError(t, db.AutoMigrate(&model.AuthFlow{}, &model.User{}, &model.UserSession{}, &model.AuditLog{}, &model.Token{}, &model.WorkspaceTeam{}, &model.WorkspaceMember{}, &model.WorkspaceInvite{}, &model.WorkspacePersonalKey{}))
 	model.DB, model.LOG_DB = db, db
 	common.SetMainDatabaseType(common.DatabaseTypeSQLite)
 	provider := &authFlowTestOAuthProvider{}
@@ -1125,7 +1125,7 @@ func TestOAuthBindIgnoresLegacyGitHubUsernames(t *testing.T) {
 }
 
 func TestOAuthRegistrationPersistsInviter(t *testing.T) {
-	db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.Log{})
+	db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.Log{}, &model.Token{}, &model.WorkspacePersonalKey{})
 	oldDB, oldLogDB := model.DB, model.LOG_DB
 	oldMain, oldLog := common.MainDatabaseType(), common.LogDatabaseType()
 	oldRedis, oldRegister := common.RedisEnabled, common.RegisterEnabled
@@ -1140,6 +1140,7 @@ func TestOAuthRegistrationPersistsInviter(t *testing.T) {
 		common.RedisEnabled, common.RegisterEnabled = oldRedis, oldRegister
 		common.QuotaForNewUser, common.QuotaForInvitee, common.QuotaForInviter = oldNew, oldInvitee, oldInviter
 	})
+	initRegistrationColumnQuoting(t)
 	inviter := model.User{Username: "inviter", AffCode: "valid-aff", Status: common.UserStatusEnabled}
 	require.NoError(t, db.Create(&inviter).Error)
 	for _, tc := range []struct {
@@ -1163,6 +1164,20 @@ func TestOAuthRegistrationPersistsInviter(t *testing.T) {
 			assert.Equal(t, created.Id, existing.Id)
 			require.NoError(t, db.First(&stored, created.Id).Error)
 			assert.Equal(t, tc.want, stored.InviterId, "login must not reassign the inviter")
+			var mappings int64
+			require.NoError(t, db.Model(&model.WorkspacePersonalKey{}).Where("user_id = ?", stored.Id).Count(&mappings).Error)
+			assert.EqualValues(t, 1, mappings, "registration and repeat login must share one personal key")
 		})
 	}
+}
+
+// Registration provisions a personal key and needs the production dialect's
+// reserved-column quoting. Preserve any separate log database in the fixture.
+func initRegistrationColumnQuoting(t *testing.T) {
+	t.Helper()
+	logDB, master := model.LOG_DB, common.IsMasterNode
+	defer func() { model.LOG_DB, common.IsMasterNode = logDB, master }()
+	t.Setenv("LOG_SQL_DSN", "")
+	common.IsMasterNode = false
+	require.NoError(t, model.InitLogDB())
 }

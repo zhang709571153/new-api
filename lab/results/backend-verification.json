@@ -1,0 +1,39 @@
+{
+  "baseline": "v1.0.0-rc.40",
+  "commit": "0aec08fee811ec6136828fda790551b49e410301",
+  "candidate_only": true,
+  "root_vet": "PASS",
+  "relaykit_independent_build": "PASS",
+  "relaykit_vet": "PASS",
+  "relaykit_tests": "PASS",
+  "root_full_test_first_run": {
+    "passed_packages": 39,
+    "failed_packages": 4
+  },
+  "customization_failure_fixed": {
+    "package": "service/authz",
+    "cause": "Two exact catalog expectations omitted new team.read/write permissions",
+    "full_package_retest": "PASS"
+  },
+  "upstream_failures_reproduced": [
+    {
+      "package": "controller",
+      "cause": "Windows cannot clean temporary audit.db while test database handles remain open",
+      "cleanup_errors": 237
+    },
+    {
+      "package": "service",
+      "cause": "UnixNano-generated test identifiers collide on Windows"
+    },
+    {
+      "package": "relay/channel",
+      "cause": "HTTP/2 disconnect and GOAWAY tests fail with Windows socket behavior",
+      "tests": 2
+    }
+  ],
+  "entire_suite_green": false,
+  "targeted_team_concurrency_authz_websocket_router": "PASS",
+  "targeted_codex_openai_responses_usage": "PASS",
+  "image_bridge_tests": 5,
+  "mcp_client_tests": 3
+}

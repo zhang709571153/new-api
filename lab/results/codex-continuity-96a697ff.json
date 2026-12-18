@@ -1,0 +1,42 @@
+{
+  "run_id": "codex-continuity-96a697ff",
+  "checks": {
+    "initial_conversation_completed": true,
+    "manual_compaction_completed": true,
+    "compaction_event_received": true,
+    "conversation_continues_after_compaction": true,
+    "remembered_fact_survives_compaction": true,
+    "wallet_matches_logged_charges": true,
+    "bounded_spend": true,
+    "three_requests_logged": true
+  },
+  "cleanup": {
+    "owner": true,
+    "member": true
+  },
+  "all_passed": true,
+  "charged_usd": 0.002004,
+  "requests": [
+    {
+      "log_id": 171,
+      "quota": 395,
+      "model": "gpt-6-luna",
+      "input_tokens": 15713,
+      "output_tokens": 17
+    },
+    {
+      "log_id": 172,
+      "quota": 295,
+      "model": "gpt-6-luna",
+      "input_tokens": 11278,
+      "output_tokens": 102
+    },
+    {
+      "log_id": 173,
+      "quota": 312,
+      "model": "gpt-6-luna",
+      "input_tokens": 15908,
+      "output_tokens": 9
+    }
+  ]
+}

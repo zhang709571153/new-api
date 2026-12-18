@@ -16,28 +16,25 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type SVGProps } from 'react'
+import type { SVGProps } from 'react'
 
+import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
 export function Logo({ className, ...props }: SVGProps<SVGSVGElement>) {
   return (
     <svg
-      id='newapi-logo'
-      viewBox='0 0 24 24'
+      id='realyu-logo'
+      viewBox='0 0 180 40'
       xmlns='http://www.w3.org/2000/svg'
-      height='24'
-      width='24'
+      height='40'
+      width='180'
       fill='none'
-      stroke='currentColor'
-      strokeWidth='2'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      className={cn('size-6', className)}
+      className={cn('h-10 w-45 max-w-full', className)}
       {...props}
     >
-      <title>New API</title>
-      <path d='M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3' />
+      <title>{DEFAULT_SYSTEM_NAME}</title>
+      <image href={DEFAULT_LOGO} width='180' height='40' />
     </svg>
   )
 }

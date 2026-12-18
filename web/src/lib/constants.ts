@@ -21,8 +21,9 @@ For commercial licensing, please contact support@quantumnous.com
  */
 
 // System Configuration Defaults
-export const DEFAULT_SYSTEM_NAME = 'New API'
-export const DEFAULT_LOGO = '/logo.png'
+export const DEFAULT_SYSTEM_NAME = 'Realyu API'
+export const DEFAULT_LOGO = '/brand/realyu-wordmark.png?v=20260924-2'
+export const DEFAULT_FAVICON = '/brand/favicon.ico'
 
 // LocalStorage Keys
 export const STORAGE_KEYS = {

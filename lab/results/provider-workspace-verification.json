@@ -1,0 +1,26 @@
+{
+  "run": "w31174c27",
+  "base_url": "http://127.0.0.1:20301",
+  "external_model_calls": 0,
+  "checks": {
+    "public_registration_and_login": true,
+    "key_can_be_revealed_again": true,
+    "member_mode_and_no_pool_exposure": true,
+    "owner_sees_joined_member": true,
+    "owner_and_member_reveal_same_assigned_key": true,
+    "member_key_persists": true,
+    "relay_completed": true,
+    "shared_owner_wallet_charged": true,
+    "member_personal_wallet_untouched": true,
+    "member_usage_attributed": true,
+    "member_cap_consumed": true,
+    "zero_cap_shown": true,
+    "zero_cap_blocked_before_upstream": true,
+    "disabled_member_blocked_before_upstream": true,
+    "rotated_key_is_different_and_old_key_denied": true,
+    "rotated_key_persists": true,
+    "usage_does_not_contain_secrets": true,
+    "rejections_not_charged": true
+  },
+  "all_passed": true
+}

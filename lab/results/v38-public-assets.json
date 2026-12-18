@@ -1,0 +1,15 @@
+{
+  "version": "realyu-provider-v3.8.3-20260924",
+  "checks": {
+    "version": true,
+    "exactly_one_blank_favicon": true,
+    "published_bundle_references_match": true,
+    "no_manifest_icons": true,
+    "setup.ps1_matches": true,
+    "setup.py_matches": true,
+    "windows-client.json_matches": true,
+    "published_setup_command_bundle_matches": true
+  },
+  "all_passed": true,
+  "html_byte_comparison_note": "Backend inserts metadata comments and edge may inject scripts; application bundle references are compared instead."
+}

@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const UserNameMaxLength = 20
+const UserNameMaxLength = 64
 
 var userSortColumns = map[string]string{
 	"id":            "id",
@@ -78,14 +78,14 @@ func resolveUserSortOptions(sortOptions []UserSortOptions) UserSortOptions {
 // Otherwise, the sensitive information will be saved on local storage in plain text!
 type User struct {
 	Id                   int                        `json:"id"`
-	Username             string                     `json:"username" gorm:"unique;index" validate:"max=20"`
+	Username             string                     `json:"username" gorm:"unique;index" validate:"max=64"`
 	Password             string                     `json:"password" gorm:"not null;" validate:"min=8,max=128"`
 	HasPassword          bool                       `json:"-" gorm:"-:all"`
 	OriginalPassword     string                     `json:"original_password" gorm:"-:all"` // this field is only for Password change verification, don't save it to database!
-	DisplayName          string                     `json:"display_name" gorm:"index" validate:"max=20"`
+	DisplayName          string                     `json:"display_name" gorm:"index" validate:"max=100"`
 	Role                 int                        `json:"role" gorm:"type:int;default:1"`   // admin, common
 	Status               int                        `json:"status" gorm:"type:int;default:1"` // enabled, disabled
-	Email                string                     `json:"email" gorm:"index" validate:"max=50"`
+	Email                string                     `json:"email" gorm:"index" validate:"max=255"`
 	GitHubId             string                     `json:"github_id" gorm:"column:github_id;index"`
 	DiscordId            string                     `json:"discord_id" gorm:"column:discord_id;index"`
 	OidcId               string                     `json:"oidc_id" gorm:"column:oidc_id;index"`
@@ -692,7 +692,11 @@ func (user *User) Insert(inviterId int) error {
 				user.SetSetting(defaultSetting)
 			}
 
-			return tx.Create(user).Error
+			if err := tx.Create(user).Error; err != nil {
+				return err
+			}
+			_, err := workspacePersonalToken(tx, user, true)
+			return err
 		})
 	}); err != nil {
 		return err
@@ -755,7 +759,11 @@ func (user *User) InsertWithTx(tx *gorm.DB, inviterId int) error {
 			user.SetSetting(defaultSetting)
 		}
 
-		return tx.Create(user).Error
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
+		_, err := workspacePersonalToken(tx, user, true)
+		return err
 	})
 }
 
@@ -1068,8 +1076,29 @@ func (user *User) ValidateAndFill() (err error) {
 	if username == "" || password == "" {
 		return ErrUserEmptyCredentials
 	}
-	// Preserve username lookup semantics; email must identify one exact account.
-	err = DB.Where("username = ?", username).First(user).Error
+	// Preserve username lookup semantics (preferring exact case match when a DB
+	// collation is case-insensitive); email must identify one exact account.
+	var candidates []User
+	err = DB.Where("username = ?", username).Limit(10).Find(&candidates).Error
+	if err == nil {
+		var matched *User
+		for i := range candidates {
+			if candidates[i].Username == username {
+				matched = &candidates[i]
+				break
+			}
+		}
+		if matched == nil && len(candidates) == 1 {
+			matched = &candidates[0]
+		} else if matched == nil && len(candidates) > 1 {
+			return ErrInvalidCredentials
+		}
+		if matched != nil {
+			*user = *matched
+		} else {
+			err = gorm.ErrRecordNotFound
+		}
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) && strings.Contains(username, "@") {
 		user.Email = username
 		err = user.FillUserByEmail()

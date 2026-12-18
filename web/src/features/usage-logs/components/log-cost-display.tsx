@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/tooltip'
 import { formatLogQuota } from '@/lib/format'
 
+import { getFundingSourceMeta } from '../lib/billing-source'
 import { hasToolSurcharge } from '../lib/format'
 import type { LogOtherData } from '../types'
 
@@ -80,24 +81,28 @@ function ToolSurchargeMarker() {
 
 export function LogCostDisplay(props: LogCostDisplayProps) {
   const { t } = useTranslation()
-  const isSubscription = props.other?.billing_source === 'subscription'
+  const fundingMeta = getFundingSourceMeta(props.other?.funding_source)
+  const isSubscription =
+    props.other?.billing_source === 'subscription' ||
+    fundingMeta?.isSubscription === true
   const showToolSurcharge = hasToolSurcharge(props.other)
   const quota = isSubscription
     ? (props.other?.subscription_consumed ?? props.quota)
     : props.quota
   let source: string | undefined
 
-  // A log billed to a subscription always names its funding source: that
-  // subscription may have expired since, and the viewer may hold no active
-  // plan today. Only the wallet marker is contextual and follows
-  // showBillingSource.
-  if (isSubscription) {
-    source = t('Subscription')
-  } else if (
-    props.showBillingSource &&
-    props.other?.billing_source === 'wallet'
-  ) {
-    source = t('Wallet')
+  // When an explicit `funding_source` attribution is present, render its named
+  // badge beside the cost bubble rather than the generic hover icon.
+  // Otherwise, preserve legacy `billing_source` icon behavior.
+  if (!fundingMeta) {
+    if (isSubscription) {
+      source = t('Subscription')
+    } else if (
+      props.showBillingSource &&
+      props.other?.billing_source === 'wallet'
+    ) {
+      source = t('Wallet')
+    }
   }
 
   return (
@@ -134,6 +139,16 @@ export function LogCostDisplay(props: LogCostDisplayProps) {
           ) : null}
           <span className='whitespace-nowrap'>{formatLogQuota(quota)}</span>
         </StatusBadge>
+        {fundingMeta ? (
+          <StatusBadge
+            label={t(fundingMeta.labelKey)}
+            variant={fundingMeta.variant}
+            size='sm'
+            showDot={false}
+            copyable={false}
+            data-funding-source={fundingMeta.key}
+          />
+        ) : null}
         {showToolSurcharge ? <ToolSurchargeMarker /> : null}
       </div>
     </TooltipProvider>

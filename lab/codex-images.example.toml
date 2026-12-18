@@ -1,0 +1,16 @@
+# Copy realyu_images.py to your computer. Requires Python 3.11 or newer.
+# Merge this section into ~/.codex/config.toml after setting up the Realyu provider.
+# Replace command and args with the actual absolute paths on your computer.
+# No upstream account credentials are needed; the tool uses your Codex API-key login.
+[mcp_servers.realyu_images]
+command = "python"
+args = ["C:/Users/YOUR_NAME/.codex/realyu_images.py"]
+tool_timeout_sec = 360
+enabled_tools = ["generate_image", "edit_image"]
+
+# Interactive approval remains enabled for paid generation and image uploads.
+[mcp_servers.realyu_images.tools.generate_image]
+approval_mode = "prompt"
+
+[mcp_servers.realyu_images.tools.edit_image]
+approval_mode = "prompt"

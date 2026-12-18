@@ -1,0 +1,38 @@
+{
+  "checks": {
+    "only_default_group": true,
+    "default_group_name_and_price": true,
+    "public_pricing_configured_rate": true,
+    "cny_display_fixed_exchange": true,
+    "face_value_topup_configuration": true,
+    "ledger_unit_preserved": true,
+    "admin_70_cny_credits_70_cny": true,
+    "member_cannot_credit_self": true,
+    "image_fee_preserved": true,
+    "member_denied_channel_monitor": true,
+    "channel_usage_from_upstream": true
+  },
+  "cleanup": {
+    "temporary_cny_grant": true,
+    "owner": true,
+    "member": true
+  },
+  "all_passed": false,
+  "started_at": "2026-09-26T10:30:39+0800",
+  "discount": 0.1,
+  "fixture_management_url": "http://127.0.0.1:18300",
+  "public_url": "https://api.realyu.fun",
+  "version": "realyu-provider-v3.8.8-20260926",
+  "subscription_window": {
+    "used_percent": 67,
+    "limit_window_seconds": 604800,
+    "reset_at": 1790721186
+  },
+  "failure_type": "HTTPError",
+  "diagnosis": {
+    "http_status": 403,
+    "cause": "Selected old fixture accounts were personal accounts, not the intended funded owner/member team. Member personal balance was zero. Request rejected before upstream.",
+    "temporary_grant_restored": true,
+    "resolution": "Add fixture preflight validation and use the previously validated funded team fixture."
+  }
+}

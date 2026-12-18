@@ -1,0 +1,67 @@
+{
+  "release": "realyu-provider-v3.8.7-20260926",
+  "checks": [
+    {
+      "check": "Production version",
+      "passed": true
+    },
+    {
+      "check": "Configured complete logo",
+      "passed": true
+    },
+    {
+      "check": "Published frontend references match build",
+      "passed": true
+    },
+    {
+      "check": "Browser title",
+      "passed": true
+    },
+    {
+      "check": "Image logo chunks found",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /brand/realyu-wordmark.png?v=20260924-2",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /downloads/realyu/setup.sh?v=2",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /downloads/realyu/setup.ps1?v=2",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /downloads/realyu/models.json",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /static/js/async/10311.662d2435d3.js",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /static/js/async/40517.8c4a236708.js",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /static/js/async/42878.d3128fd3c4.js",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /static/js/async/6888.09bfcad7bb.js",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /static/js/async/69998.265306c0a7.js",
+      "passed": true
+    },
+    {
+      "check": "Published bytes: /static/js/async/72994.13399acf8f.js",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "browser_visual_check": "Unavailable: browser binding timed out; no visual UI verification claimed."
+}

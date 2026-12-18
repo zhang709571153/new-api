@@ -1,0 +1,38 @@
+{
+  "checks": {
+    "only_default_group": true,
+    "default_group_name_and_price": true,
+    "public_pricing_quarter_rate": true,
+    "image_fee_preserved": true,
+    "member_denied_channel_monitor": true,
+    "channel_usage_from_upstream": true,
+    "public_text_completed": true,
+    "single_charge": true,
+    "upstream_usage_exact": true,
+    "official_price_times_quarter": true,
+    "wallet_matches_request": true
+  },
+  "cleanup": {
+    "owner": true,
+    "member": true
+  },
+  "all_passed": true,
+  "started_at": "2026-09-24T18:41:17+0800",
+  "discount": 0.25,
+  "fixture_management_url": "http://127.0.0.1:18300",
+  "public_url": "https://api.realyu.fun",
+  "version": "realyu-provider-v3.7-20260924",
+  "subscription_window": {
+    "used_percent": 58,
+    "limit_window_seconds": 604800,
+    "reset_at": 1790721186
+  },
+  "request_id": "202609241041262397390008268d9d6lOKVRX8s",
+  "charged_usd": 0.00011,
+  "usage": {
+    "input": 19,
+    "output": 5,
+    "cached_input": 0,
+    "cache_write": 0
+  }
+}

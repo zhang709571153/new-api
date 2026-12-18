@@ -64,7 +64,19 @@ export default defineConfig(({ envMode }) => {
     },
     html: {
       template: './index.html',
-      favicon: './public/favicon.ico',
+      // Rsbuild 2 auto-detects public/favicon.ico even when the template has an
+      // icon. Keep the original asset, but let the template's blank icon win.
+      tags: [
+        (tags) =>
+          tags.filter(
+            (tag) =>
+              tag.tag !== 'link' ||
+              !String(tag.attrs?.rel ?? '')
+                .toLowerCase()
+                .split(/\s+/)
+                .includes('icon')
+          ),
+      ],
     },
     server: {
       host: '0.0.0.0',

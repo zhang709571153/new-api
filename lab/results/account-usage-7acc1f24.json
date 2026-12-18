@@ -1,0 +1,28 @@
+{
+  "run_id": "account-usage-7acc1f24",
+  "checks": {
+    "security_features_disabled": true,
+    "owner_key_created_at_registration": true,
+    "owner_key_persistently_revealable": true,
+    "member_key_created_at_registration": true,
+    "member_key_persistently_revealable": true,
+    "disabled_setup_2fa": true,
+    "disabled_enable_2fa": true,
+    "disabled_start_email": true,
+    "disabled_bind_email": true,
+    "email_registration_verification_disabled": true,
+    "password_verified_access_token_created": true,
+    "security_proof_replay_rejected": true,
+    "access_token_revoked": true,
+    "chinese_team_name": true
+  },
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "images_requested": true,
+  "started_at": "2026-09-24T18:10:43+0800",
+  "all_passed": false,
+  "version": "realyu-provider-v3.6-20260924",
+  "failure_type": "HTTPError"
+}

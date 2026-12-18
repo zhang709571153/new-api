@@ -1,0 +1,34 @@
+{
+  "version": "3.13.15-20260924",
+  "runtimes": {
+    "aarch64-apple-darwin": {
+      "file": "cpython-3.13.15+20260924-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260924/cpython-3.13.15%2B20260924-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "064afb7c2fc0bbf511d886288adf98696af5105e36c138cdf2c199c0146fcf68",
+      "bytes": 25208410
+    },
+    "x86_64-apple-darwin": {
+      "file": "cpython-3.13.15+20260924-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260924/cpython-3.13.15%2B20260924-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "327814efd865a0b6a99c149b12a261e9d0ad409183515c745d41bda2d07282e9",
+      "bytes": 24949933
+    },
+    "aarch64-unknown-linux-gnu": {
+      "file": "cpython-3.13.15+20260924-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260924/cpython-3.13.15%2B20260924-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "5ad58156cbec94e5643c13caa792e92df72a23f33d3a6425d4cbff5c4b7a040c",
+      "bytes": 29275189
+    },
+    "x86_64-unknown-linux-gnu": {
+      "file": "cpython-3.13.15+20260924-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260924/cpython-3.13.15%2B20260924-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "d0b640eed27fbdd6f5f2bd33444aee53df2c8863f8b2a96f4094717411e3de9c",
+      "bytes": 34993852
+    }
+  },
+  "certificate": {
+    "file": "cacert-2026-09-25.pem",
+    "url": "https://curl.se/ca/cacert-2026-09-25.pem",
+    "sha256": "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505"
+  }
+}

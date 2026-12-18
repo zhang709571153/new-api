@@ -1,0 +1,22 @@
+{
+  "run_id": "faults-48ef0ea8",
+  "binary_sha256": "85beaa9832f8f888219ef7ee959844ef6e6fff73f0bf240c08903a59ce3cb155",
+  "base_url": "http://127.0.0.1:20501",
+  "external_model_calls": 0,
+  "checks": {
+    "request_reaches_mock": true,
+    "same_member_concurrency_429": true,
+    "rejected_request_never_reaches_upstream": true,
+    "other_member_same_pool_not_blocked": true,
+    "first_request_completes": true,
+    "slot_released_after_success": true,
+    "failure_not_success": true,
+    "failure_refund_exact": false
+  },
+  "all_passed": false,
+  "failure": {
+    "type": "AssertionError",
+    "stage": "failure_refund_exact"
+  },
+  "owned_processes_stopped": true
+}

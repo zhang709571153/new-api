@@ -14,13 +14,19 @@ func GetSubscription(c *gin.Context) {
 	var err error
 	var token *model.Token
 	var expiredTime int64
-	if common.DisplayTokenStatEnabled {
+	workspaceMember := c.GetInt("workspace_user_id") > 0 && c.GetInt("workspace_user_id") != c.GetInt("id")
+	if common.DisplayTokenStatEnabled || workspaceMember {
 		tokenId := c.GetInt("token_id")
 		token, err = model.GetTokenById(tokenId)
 		if err == nil {
 			expiredTime = token.ExpiredTime
 			remainQuota = token.RemainQuota
 			usedQuota = token.UsedQuota
+			if workspaceMember {
+				var poolQuota int
+				poolQuota, err = model.GetUserQuota(c.GetInt("id"), false)
+				remainQuota = max(0, min(remainQuota, poolQuota))
+			}
 		}
 	} else {
 		userId := c.GetInt("id")
@@ -76,7 +82,8 @@ func GetUsage(c *gin.Context) {
 	var quota int
 	var err error
 	var token *model.Token
-	if common.DisplayTokenStatEnabled {
+	workspaceMember := c.GetInt("workspace_user_id") > 0 && c.GetInt("workspace_user_id") != c.GetInt("id")
+	if common.DisplayTokenStatEnabled || workspaceMember {
 		tokenId := c.GetInt("token_id")
 		token, err = model.GetTokenById(tokenId)
 		if err == nil {

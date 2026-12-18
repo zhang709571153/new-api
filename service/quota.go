@@ -446,7 +446,7 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 		}
 		delta := int64(quota)
 		if delta != 0 {
-			if err := model.PostConsumeUserSubscriptionDelta(relayInfo.SubscriptionId, delta); err != nil {
+			if err := model.PostConsumeUserSubscriptionDelta(relayInfo.SubscriptionId, delta, relayInfo.RequestId); err != nil {
 				return result, err
 			}
 			relayInfo.SubscriptionPostDelta += delta

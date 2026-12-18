@@ -14,6 +14,7 @@ import (
 type Token struct {
 	Id                 int            `json:"id"`
 	UserId             int            `json:"user_id" gorm:"index"`
+	WorkspaceUserID    int            `json:"-" gorm:"index;not null;default:0"`
 	Key                string         `json:"key" gorm:"type:varchar(128);uniqueIndex"`
 	Status             int            `json:"status" gorm:"default:1"`
 	Name               string         `json:"name" gorm:"index" `
@@ -242,7 +243,7 @@ func ValidateUserToken(key string) (token *Token, err error) {
 			}
 			return token, ErrTokenInvalid
 		}
-		if !token.UnlimitedQuota && token.RemainQuota <= 0 {
+		if token.WorkspaceUserID == 0 && !token.UnlimitedQuota && token.RemainQuota <= 0 {
 			if !common.RedisEnabled {
 				token.Status = common.TokenStatusExhausted
 				err := token.SelectUpdate()
@@ -312,6 +313,9 @@ func (token *Token) Insert() error {
 
 // Update Make sure your token's fields is completed, because this will update non-zero values
 func (token *Token) Update() (err error) {
+	if token.WorkspaceUserID > 0 {
+		return errors.New("请在团队页面管理此密钥")
+	}
 	// 写库前失效缓存并设置 fence，防止并发读者把过期快照重新写回缓存。
 	if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
 		common.SysLog(common.LogText("failed to invalidate token cache before update: %s", cacheErr.Error()))
@@ -330,6 +334,9 @@ func (token *Token) SelectUpdate() (err error) {
 }
 
 func (token *Token) Delete() (err error) {
+	if token.WorkspaceUserID > 0 {
+		return errors.New("请在团队页面停用此成员；历史用量会保留")
+	}
 	if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
 		common.SysLog(common.LogText("failed to invalidate token cache before delete: %s", cacheErr.Error()))
 	}
@@ -459,6 +466,12 @@ func BatchDeleteTokens(ids []int, userId int) (int, error) {
 		tx.Rollback()
 		return 0, err
 	}
+	for _, token := range tokens {
+		if token.WorkspaceUserID > 0 {
+			tx.Rollback()
+			return 0, errors.New("团队密钥不能批量删除，请在团队页面停用成员")
+		}
+	}
 	if err := invalidateTokensCache(tokens); err != nil {
 		common.SysLog(common.LogText("failed to invalidate token cache before batch delete: %s", err.Error()))
 	}
@@ -517,4 +530,41 @@ func invalidateTokensCache(tokens []Token) error {
 		}
 	}
 	return firstErr
+}
+
+// EnsureTokenKeyColumnWidth widens legacy char(48)/varchar(48) tokens.key
+// columns to varchar(128) across SQLite, MySQL, and PostgreSQL and trims
+// PostgreSQL bpchar right-padding so 64+ char Sub2API keys never truncate.
+func EnsureTokenKeyColumnWidth(db *gorm.DB) error {
+	if db == nil {
+		return errors.New("ensure token key column width: database is nil")
+	}
+	if !db.Migrator().HasTable(&Token{}) {
+		return db.AutoMigrate(&Token{})
+	}
+	switch db.Dialector.Name() {
+	case "postgres":
+		var dataType string
+		if err := db.Raw(`
+SELECT data_type
+FROM information_schema.columns
+WHERE table_schema = current_schema()
+  AND table_name = 'tokens'
+  AND column_name = 'key'`).Scan(&dataType).Error; err != nil {
+			return err
+		}
+		if err := db.Migrator().AlterColumn(&Token{}, "Key"); err != nil {
+			return err
+		}
+		if strings.EqualFold(dataType, "character") {
+			if err := db.Exec(`UPDATE tokens SET "key" = RTRIM("key") WHERE "key" LIKE '% '`).Error; err != nil {
+				return err
+			}
+		}
+	case "mysql":
+		if err := db.Migrator().AlterColumn(&Token{}, "Key"); err != nil {
+			return err
+		}
+	}
+	return nil
 }

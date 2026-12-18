@@ -74,6 +74,7 @@ import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { toIntlLocale } from '@/i18n/languages'
 import dayjs from '@/lib/dayjs'
 import { formatDateTimeStr, formatTimestampToDate } from '@/lib/format'
 import { createServerError, getServerMessage } from '@/lib/server-error-message'
@@ -84,13 +85,12 @@ import {
   resetCodexUsage,
   type CodexResetCreditsResponse,
 } from '../../api'
-
-type CodexRateLimitWindow = {
-  used_percent?: number
-  reset_at?: number
-  reset_after_seconds?: number
-  limit_window_seconds?: number
-}
+import {
+  codexUsagePercent,
+  codexUsageWindows,
+  codexUsageWindowTitle,
+  type CodexRateLimitWindow,
+} from '../../lib/codex-usage'
 
 type CodexRateLimit = {
   plan_type?: string
@@ -130,6 +130,10 @@ type CodexResetCreditsPayload = {
 }
 
 type CodexUsagePayload = {
+  model_usage?: Record<
+    string,
+    { available?: boolean; available_at?: string | number | null }
+  >
   plan_type?: string
   user_id?: string
   email?: string
@@ -163,11 +167,7 @@ type CodexUsageDialogProps = {
   response: CodexUsageDialogData | null
   onRefresh?: () => void | Promise<void>
   isRefreshing?: boolean
-}
-
-function clampPercent(value: unknown): number {
-  const v = Number(value)
-  return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0
+  refreshDisabled?: boolean
 }
 
 function formatUnixSeconds(unixSeconds: unknown): string {
@@ -281,64 +281,9 @@ function sortResetCredits(credits: CodexResetCredit[]): CodexResetCredit[] {
   })
 }
 
-function classifyWindowByDuration(
-  windowData?: CodexRateLimitWindow | null
-): 'weekly' | 'fiveHour' | null {
-  const seconds = Number(windowData?.limit_window_seconds)
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    return null
-  }
-  return seconds >= 24 * 60 * 60 ? 'weekly' : 'fiveHour'
-}
-
 type RateLimitSource = {
   plan_type?: string
   rate_limit?: CodexRateLimit
-}
-
-function resolveRateLimitWindows(data: RateLimitSource | null): {
-  fiveHourWindow: CodexRateLimitWindow | null
-  weeklyWindow: CodexRateLimitWindow | null
-} {
-  const rateLimit = data?.rate_limit ?? {}
-  const primary = rateLimit?.primary_window ?? null
-  const secondary = rateLimit?.secondary_window ?? null
-  const windows = [primary, secondary].filter(Boolean) as CodexRateLimitWindow[]
-  const planType = normalizePlanType(data?.plan_type ?? rateLimit?.plan_type)
-
-  let fiveHourWindow: CodexRateLimitWindow | null = null
-  let weeklyWindow: CodexRateLimitWindow | null = null
-
-  for (const w of windows) {
-    const bucket = classifyWindowByDuration(w)
-    if (bucket === 'fiveHour' && !fiveHourWindow) {
-      fiveHourWindow = w
-      continue
-    }
-    if (bucket === 'weekly' && !weeklyWindow) {
-      weeklyWindow = w
-    }
-  }
-
-  if (planType === 'free') {
-    if (!weeklyWindow) {
-      weeklyWindow = primary ?? secondary ?? null
-    }
-    return { fiveHourWindow: null, weeklyWindow }
-  }
-
-  if (!fiveHourWindow && !weeklyWindow) {
-    return { fiveHourWindow: primary, weeklyWindow: secondary }
-  }
-
-  if (!fiveHourWindow) {
-    fiveHourWindow = windows.find((w) => w !== weeklyWindow) ?? null
-  }
-  if (!weeklyWindow) {
-    weeklyWindow = windows.find((w) => w !== fiveHourWindow) ?? null
-  }
-
-  return { fiveHourWindow, weeklyWindow }
 }
 
 const PLAN_TYPE_BADGE: Record<
@@ -388,11 +333,11 @@ function getResetCreditStatusBadge(
 }
 
 function windowLabel(windowData?: CodexRateLimitWindow | null) {
-  const percent = clampPercent(windowData?.used_percent)
+  const percent = codexUsagePercent(windowData?.used_percent)
   let variant: StatusBadgeProps['variant'] = 'info'
-  if (percent >= 95) {
+  if (percent !== null && percent >= 95) {
     variant = 'danger'
-  } else if (percent >= 80) {
+  } else if (percent !== null && percent >= 80) {
     variant = 'warning'
   }
   return { percent, variant }
@@ -412,7 +357,12 @@ function getUsageStatusBadge(
       <StatusBadge label={t('Available')} variant='success' copyable={false} />
     )
   }
-  return <StatusBadge label={t('Limited')} variant='danger' copyable={false} />
+  if (rateLimit.allowed === false || rateLimit.limit_reached === true) {
+    return (
+      <StatusBadge label={t('Limited')} variant='danger' copyable={false} />
+    )
+  }
+  return <StatusBadge label={t('Unknown')} variant='neutral' copyable={false} />
 }
 
 function formatLabelValue(label: string, value: string) {
@@ -481,7 +431,7 @@ function RateLimitWindow(props: RateLimitWindowProps) {
                 percentTextClassName[variant ?? 'neutral']
               )}
             >
-              {hasData ? `${percent}%` : '-'}
+              {percent !== null ? `${percent}%` : '-'}
             </div>
             <div className='text-muted-foreground mt-1 text-[11px]'>
               {t('Used')}
@@ -490,7 +440,7 @@ function RateLimitWindow(props: RateLimitWindowProps) {
         </div>
       </CardHeader>
       <CardContent className='p-3 pt-0'>
-        {hasData ? (
+        {percent !== null ? (
           <Progress
             value={percent}
             aria-label={`${props.title} usage: ${percent}%`}
@@ -524,19 +474,24 @@ function RateLimitWindow(props: RateLimitWindowProps) {
   )
 }
 
-function RateLimitWindowGrid(props: {
-  fiveHourWindow?: CodexRateLimitWindow | null
-  weeklyWindow?: CodexRateLimitWindow | null
-}) {
-  const { t } = useTranslation()
-
+function RateLimitWindowGrid(props: { source: RateLimitSource | null }) {
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const windows = codexUsageWindows(props.source)
+  if (windows.length === 0) {
+    return (
+      <p className='text-muted-foreground text-sm'>{t('Usage unavailable')}</p>
+    )
+  }
   return (
     <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
-      <RateLimitWindow
-        title={t('5-Hour Window')}
-        window={props.fiveHourWindow}
-      />
-      <RateLimitWindow title={t('Weekly Window')} window={props.weeklyWindow} />
+      {windows.map(({ key, window }) => (
+        <RateLimitWindow
+          key={key}
+          title={codexUsageWindowTitle(window, t, locale)}
+          window={window}
+        />
+      ))}
     </div>
   )
 }
@@ -574,7 +529,6 @@ type RateLimitGroupSectionProps = {
 
 function RateLimitGroupSection(props: RateLimitGroupSectionProps) {
   const { t } = useTranslation()
-  const { fiveHourWindow, weeklyWindow } = resolveRateLimitWindows(props.source)
   const statusBadge = getUsageStatusBadge(props.source?.rate_limit, t)
 
   return (
@@ -592,10 +546,7 @@ function RateLimitGroupSection(props: RateLimitGroupSectionProps) {
           </span>
         </div>
       ) : null}
-      <RateLimitWindowGrid
-        fiveHourWindow={fiveHourWindow}
-        weeklyWindow={weeklyWindow}
-      />
+      <RateLimitWindowGrid source={props.source} />
     </section>
   )
 }
@@ -911,6 +862,7 @@ export function CodexUsageDialog({
   response,
   onRefresh,
   isRefreshing,
+  refreshDisabled,
 }: CodexUsageDialogProps) {
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
@@ -962,7 +914,6 @@ export function CodexUsageDialog({
     channelLabelId = ` (#${channelId})`
   }
   const channelLabel = `${channelLabelName}${channelLabelId}`
-  const { fiveHourWindow, weeklyWindow } = resolveRateLimitWindows(payload)
 
   const errorMessage =
     response?.success === false
@@ -1120,7 +1071,7 @@ export function CodexUsageDialog({
                   variant='outline'
                   size='sm'
                   onClick={onRefresh}
-                  disabled={Boolean(isRefreshing)}
+                  disabled={Boolean(isRefreshing || refreshDisabled)}
                 >
                   <RefreshCw data-icon='inline-start' />
                   {t('Refresh')}
@@ -1240,12 +1191,33 @@ export function CodexUsageDialog({
           >
             {getUsageStatusBadge(rateLimit, t)}
           </SectionHeading>
-          <RateLimitWindowGrid
-            fiveHourWindow={fiveHourWindow}
-            weeklyWindow={weeklyWindow}
-          />
+          <RateLimitWindowGrid source={payload} />
         </div>
 
+        {payload?.model_usage &&
+          typeof payload.model_usage === 'object' &&
+          Object.keys(payload.model_usage).length > 0 && (
+            <section className='space-y-3'>
+              <SectionHeading title={t('Model availability')} />
+              {Object.entries(payload.model_usage).map(([model, usage]) => (
+                <div
+                  key={model}
+                  className='flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm'
+                >
+                  <span className='font-medium break-all'>{model}</span>
+                  {getUsageStatusBadge({ allowed: usage?.available }, t)}
+                  {usage?.available_at != null && (
+                    <span className='text-muted-foreground text-xs'>
+                      {t('Reset at:')}{' '}
+                      {typeof usage.available_at === 'number'
+                        ? formatUnixSeconds(usage.available_at)
+                        : formatIsoTimestamp(usage.available_at)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
         {additionalRateLimits.length > 0 ? (
           <div className='flex flex-col gap-3'>
             <SectionHeading

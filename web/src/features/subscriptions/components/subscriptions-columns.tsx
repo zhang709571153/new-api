@@ -26,7 +26,12 @@ import { StatusBadge } from '@/components/status-badge'
 import { TableId } from '@/components/table-id'
 import { formatQuota } from '@/lib/format'
 
-import { formatDuration, formatResetPeriod } from '../lib'
+import {
+  formatDuration,
+  formatPlanPrice,
+  formatResetPeriod,
+  normalizePlanFundingScope,
+} from '../lib'
 import type { PlanRecord } from '../types'
 import { DataTableRowActions } from './data-table-row-actions'
 
@@ -69,10 +74,37 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
         header: t('Price'),
         cell: ({ row }) => (
           <span className='font-semibold text-emerald-600'>
-            ${Number(row.original.plan.price_amount || 0).toFixed(2)}
+            {formatPlanPrice(
+              row.original.plan.price_amount,
+              row.original.plan.currency
+            )}
           </span>
         ),
         size: 100,
+      },
+      {
+        id: 'funding_scope',
+        header: t('Scope'),
+        cell: ({ row }) => {
+          const plan = row.original.plan
+          const scope = normalizePlanFundingScope(plan.funding_scope)
+          if (scope === 'team') {
+            const seats = Number(plan.seat_limit || 0)
+            const label =
+              seats > 0
+                ? `${t('Team')} · ${t('{{count}} seats', { count: seats })}`
+                : t('Team')
+            return <StatusBadge label={label} variant='info' copyable={false} />
+          }
+          return (
+            <StatusBadge
+              label={t('Personal')}
+              variant='neutral'
+              copyable={false}
+            />
+          )
+        },
+        size: 130,
       },
       {
         id: 'duration',
@@ -166,13 +198,21 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
         meta: { mobileHidden: true },
         cell: ({ row }) => {
           const total = Number(row.original.plan.total_amount || 0)
+          const weekly = Number(row.original.plan.weekly_amount || 0)
           return (
-            <span className='text-muted-foreground'>
-              {total > 0 ? formatQuota(total) : t('Unlimited')}
-            </span>
+            <div className='min-w-0'>
+              <div className='text-muted-foreground'>
+                {total > 0 ? formatQuota(total) : t('Unlimited')}
+              </div>
+              {weekly > 0 && (
+                <div className='text-muted-foreground text-xs'>
+                  {t('Weekly')}: {formatQuota(weekly)}
+                </div>
+              )}
+            </div>
           )
         },
-        size: 150,
+        size: 160,
       },
       {
         id: 'upgrade_group',

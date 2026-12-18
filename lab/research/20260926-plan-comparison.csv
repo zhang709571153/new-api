@@ -1,0 +1,9 @@
+﻿plan,paid_usd,paid_cny,daily_credit_usd,weekly_credit_usd,total_credit_usd,assumed_pro_multiplier,pro_eligibility,cny_per_official_usd_at_100_percent,cny_per_official_usd_at_75_percent,cny_per_official_usd_at_50_percent,cny_per_official_usd_at_25_percent,effective_official_multiplier_full,break_even_utilization_percent_vs_realyu,realyu_premium_percent_vs_full
+PAYGO,9.90,69.300000,,,50,0.8,unverified,1.108800,1.478400,2.217600,4.435200,0.158400,158.400000,-36.868687
+Accelerate,44.90,314.300000,50,100,430,0.8,conditional_model_route,0.584744,0.779659,1.169488,2.338977,0.083535,83.534884,19.710468
+Advanced,66.60,466.200000,80,150,640,0.8,conditional_model_route,0.582750,0.777000,1.165500,2.331000,0.083250,83.250000,20.120120
+Ultra,89.90,629.300000,100,200,860,0.8,conditional_model_route,0.585395,0.780527,1.170791,2.341581,0.083628,83.627907,19.577308
+Apex,109.90,769.300000,150,250,1080,0.8,conditional_model_route,0.569852,0.759802,1.139704,2.279407,0.081407,81.407407,22.838944
+Zenith,149.90,1049.300000,200,333,1450,0.8,conditional_model_route,0.578924,0.771899,1.157848,2.315697,0.082703,82.703448,20.913943
+Galaxy,179.90,1259.300000,300,420,1800,0.8,conditional_model_route,0.559689,0.746252,1.119378,2.238756,0.079956,79.955556,25.069483
+Quantum,429.90,3009.300000,300,1000,4285,0.8,conditional_model_route,0.561830,0.749106,1.123659,2.247319,0.080261,80.261377,24.592929

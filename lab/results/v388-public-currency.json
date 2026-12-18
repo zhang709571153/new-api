@@ -1,0 +1,88 @@
+{
+  "release": "realyu-provider-v3.8.8-20260926",
+  "checks": {
+    "published_release": true,
+    "cny_fixed_seven": true,
+    "ledger_unit_retained": true,
+    "registration_retained": true,
+    "published_html_uses_new_build": true,
+    "compiled_feature_monthly_amount": true,
+    "compiled_feature_subscription_pre_consumed": true,
+    "compiled_feature_/api/workspace": true,
+    "published_bytes_/brand/realyu-wordmark.png": true,
+    "published_bytes_/downloads/realyu/models.json": true,
+    "published_bytes_/downloads/realyu/setup.ps1": true,
+    "published_bytes_/downloads/realyu/setup.sh": true,
+    "published_bytes_/static/css/index.bfdb83f7ea.css": true,
+    "published_bytes_/static/js/54690.2dd7a6b7c0.js": true,
+    "published_bytes_/static/js/async/35895.a758e81156.js": true,
+    "published_bytes_/static/js/async/52463.94f23160b5.js": true,
+    "published_bytes_/static/js/async/55518.9e183e13a6.js": true,
+    "published_bytes_/static/js/async/94330.117ff41009.js": true,
+    "published_bytes_/static/js/index.e1154e6f2c.js": true,
+    "published_bytes_/static/js/lib-react.91bc21a6cf.js": true,
+    "published_bytes_/static/js/vendor-tanstack.33003a64c3.js": true,
+    "published_bytes_/static/js/vendor-ui-primitives.09c6b74d88.js": true
+  },
+  "checked_at": "2026-09-26T10:30:02+0800",
+  "assets": {
+    "/brand/realyu-wordmark.png": {
+      "sha256": "5ece645eab7a0f56bad7a13ef757df5d0b940c8532839876e3cc381839323e42",
+      "matches_build": true
+    },
+    "/downloads/realyu/models.json": {
+      "sha256": "43b27808be28eb0892371f41b8141edabd52fc1becf1988828be3e4266c8c119",
+      "matches_build": true
+    },
+    "/downloads/realyu/setup.ps1": {
+      "sha256": "97161d2a9366c3818520706271222b3f4bc8717da8c274a4887b8a57bb22fdb9",
+      "matches_build": true
+    },
+    "/downloads/realyu/setup.sh": {
+      "sha256": "31133c5fa090fa81e4afd9f60b8385b182a62cb5dd47dc564db51488933099ec",
+      "matches_build": true
+    },
+    "/static/css/index.bfdb83f7ea.css": {
+      "sha256": "33e9bad2ef32403e828923716f5169d0a069d3f38fa0ff651b45529d9eb8803d",
+      "matches_build": true
+    },
+    "/static/js/54690.2dd7a6b7c0.js": {
+      "sha256": "ae0525e99a6d878143f42a58d4c181a7dd4404637216b386ed57629a02785079",
+      "matches_build": true
+    },
+    "/static/js/async/35895.a758e81156.js": {
+      "sha256": "eb1128843482983d4e04daeaa3546c320a0b3e3ee1e2f2aef7141e7e65b7d68c",
+      "matches_build": true
+    },
+    "/static/js/async/52463.94f23160b5.js": {
+      "sha256": "ed89af7f11e267e4aa828e448767adcefa503da66446f13bdffd077772539ace",
+      "matches_build": true
+    },
+    "/static/js/async/55518.9e183e13a6.js": {
+      "sha256": "d293a9d75f2aa8af40b50caff0a43fafa27fb0465a25c4a6c6527ef98975b663",
+      "matches_build": true
+    },
+    "/static/js/async/94330.117ff41009.js": {
+      "sha256": "2f65614181697dae3945ba894c430ee9481f342c429e2fa6fae54bc95b4a9d93",
+      "matches_build": true
+    },
+    "/static/js/index.e1154e6f2c.js": {
+      "sha256": "b992b786d10f380c287b09e821220c0772132846f3b7f05aa2968506305a1e8d",
+      "matches_build": true
+    },
+    "/static/js/lib-react.91bc21a6cf.js": {
+      "sha256": "8cc40254295877b830502e0c0f15af6a7270b0934b56817d3c75e1ee88c3b17a",
+      "matches_build": true
+    },
+    "/static/js/vendor-tanstack.33003a64c3.js": {
+      "sha256": "79b1e96270492cb29061451827278e03176a3b429b5ef310f1b10025fa7df2dd",
+      "matches_build": true
+    },
+    "/static/js/vendor-ui-primitives.09c6b74d88.js": {
+      "sha256": "ebdc34ed62273ff150e3b4e59ab317581d6d5711ce18eaaf41a89babd55ac382",
+      "matches_build": true
+    }
+  },
+  "browser_visual_check": "Unavailable: existing browser tab binding timed out; no pixel-level verification.",
+  "all_passed": true
+}

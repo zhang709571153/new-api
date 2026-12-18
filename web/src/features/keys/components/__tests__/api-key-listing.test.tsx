@@ -198,11 +198,11 @@ it.each([
 
 it('shows unlimited with cumulative usage and explains it on demand', async () => {
   renderQuota({ ...key, unlimited_quota: true })
-  const button = screen.getByRole('button', { name: /Unlimited/ })
-  expect(button).toHaveTextContent('Unlimited')
-  expect(button).toHaveTextContent('Unlimited120')
+  const button = screen.getByRole('button', { name: /Account allowance/ })
+  expect(button).toHaveTextContent('Account allowance')
+  expect(button).toHaveTextContent('Account allowance120')
   expect(button).not.toHaveTextContent(/Remaining|Used amount/)
-  expect(within(button).getByText('Unlimited')).toHaveClass('text-left')
+  expect(within(button).getByText('Account allowance')).toHaveClass('text-left')
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   await userEvent.click(button)
   const detail = await screen.findByRole('dialog')
@@ -659,7 +659,9 @@ it('keeps full mobile information without group or quota section headings', asyn
     expect(
       screen.queryByText(zh.translation['Group'], { exact: true })
     ).not.toBeInTheDocument()
-    expect(screen.getByText('default')).toBeInTheDocument()
+    expect(
+      screen.getByText(zh.translation['Default Group'])
+    ).toBeInTheDocument()
     expect(screen.getByText('1x')).toBeInTheDocument()
     expect(screen.getByText(zh.translation['Models'])).toBeInTheDocument()
     expect(
@@ -685,15 +687,17 @@ it('keeps mobile quota readable and opens complete model and IP restrictions by 
     allow_ips: '192.0.2.1\n2001:db8::1',
   })
   const quota = screen.getByRole('button', {
-    name: /Unlimited; Used amount 4,490.16/,
+    name: /Account allowance; Used amount 4,490.16/,
   })
-  expect(quota).toHaveTextContent('Remaining($)UnlimitedUsed amount4,490.16')
+  expect(quota).toHaveTextContent(
+    'Remaining($)Account allowanceUsed amount4,490.16'
+  )
   expect(quota.parentElement).toHaveClass('w-full')
   expect(quota.parentElement).not.toHaveClass('max-w-45')
   expect(quota.querySelector('[data-slot="api-key-quota-values"]')).toHaveClass(
     'grid-cols-[auto_minmax(0,1fr)]'
   )
-  expect(within(quota).getByText('Unlimited')).toHaveClass(
+  expect(within(quota).getByText('Account allowance')).toHaveClass(
     'text-right',
     'text-sm',
     'font-normal'

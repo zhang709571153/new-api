@@ -103,12 +103,29 @@ func TestResponsesUsageAccumulatorInterruptedTextFallback(t *testing.T) {
 			} else {
 				assert.Equal(t, 100, usage.PromptTokens)
 				assert.Equal(t, 101, usage.TotalTokens)
+				require.NotNil(t, usage.BillingUsage)
+				assert.True(t, usage.BillingUsage.Estimated)
+				assert.Equal(t, usageBillingPathOpenAIEstimated, usageBillingPathForLog(false, usage))
 			}
 			accumulator.Observe(&dto.ResponsesStreamResponse{Type: "response.output_text.delta", Delta: " late output"}, nil)
 			assert.Equal(t, usage, accumulator.Finish())
 			assert.Equal(t, 1, usage.CompletionTokens)
 		})
 	}
+}
+
+func TestResponsesCompletedUsageDoesNotReplaceExplicitZeroWithEstimate(t *testing.T) {
+	info := &relaycommon.RelayInfo{StreamStatus: relaycommon.NewStreamStatus()}
+	info.SetEstimatePromptTokens(999)
+	accumulator := NewResponsesUsageAccumulator(info)
+	accumulator.Observe(&dto.ResponsesStreamResponse{Type: "response.output_text.delta", Delta: "hello"}, nil)
+	accumulator.Observe(&dto.ResponsesStreamResponse{Type: "response.completed", Response: &dto.OpenAIResponsesResponse{
+		Usage: &dto.Usage{InputTokens: 10, OutputTokens: 0},
+	}}, nil)
+	usage := accumulator.Finish()
+	assert.Equal(t, 10, usage.PromptTokens)
+	assert.Zero(t, usage.CompletionTokens)
+	assert.Equal(t, 10, usage.TotalTokens)
 }
 
 func TestObserveResponsesOutcomeRecordsProtocolFacts(t *testing.T) {

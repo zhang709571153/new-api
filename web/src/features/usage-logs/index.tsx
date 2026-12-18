@@ -16,12 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { getRouteApi, useNavigate } from '@tanstack/react-router'
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 import type { NavGroup } from '@/components/layout/types'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CacheStatsDialog } from '@/features/system-settings/general/channel-affinity/cache-stats-dialog'
 import { useSidebarConfig } from '@/hooks/use-sidebar-config'
@@ -59,6 +60,7 @@ function UsageLogsContent() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const params = route.useParams()
+  const searchParams = route.useSearch()
   const activeCategory: UsageLogsSectionId =
     params.section && isUsageLogsSectionId(params.section)
       ? params.section
@@ -112,9 +114,15 @@ function UsageLogsContent() {
     (scope: string) => {
       if (scope === 'all' || scope === 'self') {
         setViewScope(scope as LogsViewScope)
+        void navigate({
+          to: '/usage-logs/$section',
+          params: { section: activeCategory },
+          search: { ...searchParams, scope, page: 1 },
+          replace: true,
+        })
       }
     },
-    [setViewScope]
+    [setViewScope, navigate, activeCategory, searchParams]
   )
 
   const pageMeta =
@@ -126,13 +134,29 @@ function UsageLogsContent() {
     <>
       <SectionPageLayout fixedContent>
         <SectionPageLayout.Title>
-          {t(pageMeta.titleKey)}
+          {activeCategory === 'common'
+            ? t('Request details')
+            : t(pageMeta.titleKey)}
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
+          {activeCategory === 'common' && (
+            <Button
+              variant='outline'
+              render={
+                <Link
+                  to='/dashboard/$section'
+                  params={{ section: 'models' }}
+                  search={{ scope: viewScope }}
+                />
+              }
+            >
+              {t('Usage trends')}
+            </Button>
+          )}
           {canManageScope && (
             <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
               <TabsList>
-                <TabsTrigger value='all'>{t('All')}</TabsTrigger>
+                <TabsTrigger value='all'>{t('All users')}</TabsTrigger>
                 <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
               </TabsList>
             </Tabs>
@@ -140,6 +164,13 @@ function UsageLogsContent() {
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <div className='flex h-full min-h-0 flex-col gap-4'>
+            {activeCategory === 'common' && (
+              <p className='text-muted-foreground text-sm'>
+                {t(
+                  'Each row is one API request. A conversation may contain multiple requests. Open Details to see token categories and billing.'
+                )}
+              </p>
+            )}
             {showTaskSwitcher && (
               <Tabs value={activeCategory} onValueChange={handleSectionChange}>
                 <TabsList className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'>
@@ -186,8 +217,10 @@ function UsageLogsContent() {
 }
 
 export function UsageLogs() {
+  const search = route.useSearch()
+  const scope = search.scope ?? 'all'
   return (
-    <UsageLogsProvider>
+    <UsageLogsProvider key={scope} initialViewScope={scope}>
       <UsageLogsContent />
     </UsageLogsProvider>
   )

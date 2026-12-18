@@ -225,10 +225,10 @@ export function ChannelsTable() {
   const groupOptions = useMemo(
     () =>
       (groupsData?.data || []).map((g) => ({
-        label: g,
+        label: g === 'default' ? t('Default Group') : g,
         value: g,
       })),
-    [groupsData]
+    [groupsData, t]
   )
 
   // Fetch channels data

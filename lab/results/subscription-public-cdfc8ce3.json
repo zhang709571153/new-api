@@ -1,0 +1,33 @@
+{
+  "checks": {
+    "22_refreshes_not_blocked": true,
+    "logout_after_refreshes_succeeds_and_revokes": true,
+    "login_after_logout_succeeds": true,
+    "member_cannot_grant_allowance": true,
+    "monthly_200_weekly_50": true,
+    "member_sees_team_usage": true,
+    "other_member_key_not_exposed": true,
+    "member_cannot_change_member_allowance": true,
+    "text_completed": true,
+    "image_completed": true,
+    "valid_image_payload": true,
+    "exactly_two_billable_requests": true,
+    "both_charged_to_subscription": true,
+    "month_week_ledger_reconcile": true,
+    "paygo_wallet_untouched": true,
+    "upstream_text_usage_preserved": true,
+    "bounded_spend": true,
+    "admin_edit_preserves_usage_and_expiry": true,
+    "exhausted_week_rejects_new_request": true,
+    "rejected_request_not_charged": true,
+    "admin_can_restore_weekly_limit": true
+  },
+  "cleanup": {
+    "subscription_cancelled": true,
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "all_passed": true,
+  "image_artifact": "subscription-public-cdfc8ce3.png",
+  "charged_usd": 0.150136
+}

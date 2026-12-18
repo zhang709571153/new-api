@@ -2,6 +2,7 @@ package router
 
 import (
 	"embed"
+	"io/fs"
 	"net/http"
 	"strings"
 
@@ -20,6 +21,12 @@ type WebAssets struct {
 
 func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.HandlerFunc) {
 	frontendFS := common.EmbedFolder(assets.BuildFS, "web/dist")
+	if downloads, err := fs.Sub(assets.BuildFS, "web/dist/downloads/realyu"); err == nil {
+		handler := clientDownloadHandler(downloads)
+		files := router.Group("/downloads/realyu", middleware.RouteTag("web"), middleware.AccessTokenAudit(), middleware.GlobalWebRateLimit(frontendFS))
+		files.GET("/*file", handler)
+		files.HEAD("/*file", handler)
+	}
 	compress := gzip.Gzip(gzip.DefaultCompression)
 
 	router.NoRoute(

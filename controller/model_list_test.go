@@ -229,12 +229,13 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			require.NoError(t, db.AutoMigrate(&model.PerfMetric{}))
 			ts := time.Now().Add(-time.Hour).Unix()
 			require.NoError(t, db.Create(&[]model.PerfMetric{
-				{ModelName: "shared", Group: "default", BucketTs: ts, RequestCount: 1, SuccessCount: 1},
-				{ModelName: "shared", Group: "internal", BucketTs: ts, RequestCount: 1},
+				{ModelName: "shared", Group: "default", BucketTs: ts, RequestCount: 1, SuccessCount: 1, TotalLatencyMs: 240},
+				{ModelName: "shared", Group: "internal", BucketTs: ts, RequestCount: 1, TotalLatencyMs: 900},
+				{ModelName: "auto-public", Group: "auto", BucketTs: ts, RequestCount: 2, SuccessCount: 2, TotalLatencyMs: 400},
 				{ModelName: "private-only", Group: "internal", BucketTs: ts, RequestCount: 1},
 			}).Error)
-			const detailPath = "/api/perf-metrics?model=shared"
-			const summaryPath = "/api/perf-metrics/summary?recent_model=private-only"
+			const detailPath = "/api/perf-metrics?model=shared&hours=24"
+			const summaryPath = "/api/perf-metrics/summary?hours=24&recent_model=private-only"
 			detail := modelSquareData[perfmetrics.QueryResult](t, GetPerfMetrics, detailPath, "")
 			require.Len(t, detail.Groups, 1)
 			assert.Equal(t, "default", detail.Groups[0].Group)
@@ -245,6 +246,23 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			assert.Equal(t, "shared", summary.Models[0].ModelName)
 			assert.Equal(t, 100.0, summary.Models[0].SuccessRate)
 			assert.NotContains(t, summary.RecentSuccessSeries, "private-only")
+
+			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Public","auto":"Auto"}`))
+			autoSummaryRec := httptest.NewRecorder()
+			autoSummaryCtx, _ := gin.CreateTestContext(autoSummaryRec)
+			autoSummaryCtx.Request = httptest.NewRequest(http.MethodGet, summaryPath, nil)
+			GetPerfMetricsSummary(autoSummaryCtx)
+			require.Equal(t, http.StatusOK, autoSummaryRec.Code)
+			autoSummaryBody := autoSummaryRec.Body.String()
+			assert.Contains(t, autoSummaryBody, `"auto-public"`)
+			assert.Contains(t, autoSummaryBody, `"shared"`)
+			assert.NotContains(t, autoSummaryBody, "private-only")
+			assert.NotContains(t, autoSummaryBody, "internal")
+			assert.NotContains(t, autoSummaryBody, "request_count")
+			assert.NotContains(t, autoSummaryBody, "success_count")
+			assert.NotContains(t, autoSummaryBody, "channel")
+
+			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Public"}`))
 			allowed := modelSquareData[perfmetrics.QueryResult](t, GetPerfMetrics, detailPath+"&group=internal", "internal")
 			require.Len(t, allowed.Groups, 1)
 			assert.Equal(t, "internal", allowed.Groups[0].Group)
@@ -254,9 +272,9 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			assert.Empty(t, modelSquareData[perfmetrics.QueryResult](t, GetPerfMetrics, detailPath, "").Groups)
 			assert.Empty(t, modelSquareData[perfmetrics.SummaryAllResult](t, GetPerfMetricsSummary, summaryPath, "").Models)
 			dashboard := modelSquareData[perfmetrics.SummaryAllResult](t, GetDashboardPerfMetricsSummary, "/api/data/perf-metrics/summary", "")
-			assert.Len(t, dashboard.Models, 2)
+			assert.Len(t, dashboard.Models, 3)
 			require.NotNil(t, dashboard.Summary)
-			assert.Equal(t, 33.33, dashboard.Summary.SuccessRate)
+			assert.Equal(t, 60.0, dashboard.Summary.SuccessRate)
 		})
 	}
 }

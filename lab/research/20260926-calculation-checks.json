@@ -1,0 +1,31 @@
+{
+  "date": "2026-09-26",
+  "cny_per_usd": "7",
+  "realyu_multiplier": "0.1",
+  "assumptions": "No taxes/fees beyond listed; identical base prices and actual token categories; subscription full utilization is a lower bound, not a guarantee.",
+  "worked_gpt6_astra": {
+    "scope": "Aggregate independent Standard requests, each input <=272K",
+    "uncached_input": 200000,
+    "cached_input": 800000,
+    "output": 100000,
+    "official_usd": "7.8",
+    "realyu_cny": "5.46"
+  },
+  "cost_scenarios": [
+    {
+      "upstream_usd_per_month": 200,
+      "other_cost_cny": 0,
+      "target_margin": 0,
+      "required_revenue_cny": "1400",
+      "required_sold_official_usd": "2000"
+    },
+    {
+      "upstream_usd_per_month": 200,
+      "other_cost_cny": 200,
+      "target_margin": 0.2,
+      "required_revenue_cny": "2000.000000",
+      "required_sold_official_usd": "2857.142857"
+    }
+  ],
+  "checks_passed": 4
+}

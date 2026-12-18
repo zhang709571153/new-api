@@ -1,0 +1,17 @@
+{
+  "run_id": "windows-client-e6c363fc",
+  "client_sha256": "b02598c5f1b8b2335dcbffa447a0b477c9f8c61a08da90b0592f8ffc7d7ef433",
+  "checks": {
+    "python_not_on_path": true
+  },
+  "images_requested": true,
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "all_passed": false,
+  "failure": {
+    "type": "TimeoutExpired",
+    "stage": "python_not_on_path"
+  }
+}

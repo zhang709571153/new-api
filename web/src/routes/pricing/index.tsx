@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
+import { AuthenticatedLayout, PublicLayout } from '@/components/layout'
 import { Pricing } from '@/features/pricing'
 import { getModuleAccessForGuard } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
@@ -35,6 +36,22 @@ const pricingSearchSchema = z.object({
   view: z.enum(['card', 'table']).optional().catch(undefined),
   rechargePrice: z.boolean().optional(),
 })
+
+function PricingRouteComponent() {
+  const isAuthenticated = useAuthStore((s) => Boolean(s.auth.user))
+  if (isAuthenticated) {
+    return (
+      <AuthenticatedLayout>
+        <Pricing />
+      </AuthenticatedLayout>
+    )
+  }
+  return (
+    <PublicLayout showMainContainer={false}>
+      <Pricing />
+    </PublicLayout>
+  )
+}
 
 export const Route = createFileRoute('/pricing/')({
   validateSearch: pricingSearchSchema,
@@ -53,5 +70,5 @@ export const Route = createFileRoute('/pricing/')({
       }
     }
   },
-  component: Pricing,
+  component: PricingRouteComponent,
 })

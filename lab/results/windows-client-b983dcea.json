@@ -1,0 +1,22 @@
+{
+  "run_id": "windows-client-b983dcea",
+  "client_sha256": "7e8e7932cce1c278ab0276ca9132394154ee65e382a4ce441e47292783fbaf9b",
+  "checks": {
+    "python_not_on_path": true,
+    "published_bootstrap_matches_source": true,
+    "frontend_command_generated": true,
+    "installer_completed_without_python": false
+  },
+  "images_requested": false,
+  "public_installer": true,
+  "copied_command": true,
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "all_passed": false,
+  "failure": {
+    "type": "AssertionError",
+    "stage": "installer_completed_without_python"
+  }
+}

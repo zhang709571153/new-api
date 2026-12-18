@@ -1,0 +1,55 @@
+{
+  "date": "2026-09-26",
+  "desktop_version": "26.917.9434.0",
+  "source_asset": "webview/assets/app-initial-fc9a33fdda88.js",
+  "formatter": "Zfa",
+  "menu_source_asset": "webview/assets/app-primary-a7ff54c980af.js",
+  "behavior": "Model picker passes stripGptPrefix; desktop feature gate 3849065407 controls retaining the prefix. No documented config option found.",
+  "models": [
+    {
+      "model": "gpt-6-astra",
+      "display_name": "GPT-6 Astra",
+      "codex_label": "6 Astra",
+      "full_label": "GPT-6 Astra"
+    },
+    {
+      "model": "gpt-6-sol",
+      "display_name": "GPT-6 Sol",
+      "codex_label": "6 Sol",
+      "full_label": "GPT-6 Sol"
+    },
+    {
+      "model": "gpt-6-luna",
+      "display_name": "GPT-6 Luna",
+      "codex_label": "6 Luna",
+      "full_label": "GPT-6 Luna"
+    },
+    {
+      "model": "gpt-5.6-sol",
+      "display_name": "GPT-5.6 Sol",
+      "codex_label": "5.6 Sol",
+      "full_label": "GPT-5.6 Sol"
+    },
+    {
+      "model": "gpt-5.6-terra",
+      "display_name": "GPT-5.6 Terra",
+      "codex_label": "5.6 Terra",
+      "full_label": "GPT-5.6 Terra"
+    },
+    {
+      "model": "gpt-5.6-luna",
+      "display_name": "GPT-5.6 Luna",
+      "codex_label": "5.6 Luna",
+      "full_label": "GPT-5.6 Luna"
+    },
+    {
+      "model": "gpt-5.5",
+      "display_name": "GPT-5.5",
+      "codex_label": "5.5",
+      "full_label": "GPT-5.5"
+    }
+  ],
+  "desktop_modified": false,
+  "catalog_modified": false,
+  "verification": "Executed the read-only extracted pure formatter with all seven published display names. No desktop UI automation available."
+}

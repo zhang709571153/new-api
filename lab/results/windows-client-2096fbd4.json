@@ -1,0 +1,14 @@
+{
+  "run_id": "windows-client-2096fbd4",
+  "client_sha256": "7e8e7932cce1c278ab0276ca9132394154ee65e382a4ce441e47292783fbaf9b",
+  "checks": {},
+  "images_requested": false,
+  "public_installer": false,
+  "copied_command": false,
+  "cleanup": {},
+  "all_passed": false,
+  "failure": {
+    "type": "TypeError",
+    "stage": "startup"
+  }
+}

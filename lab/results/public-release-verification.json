@@ -1,0 +1,59 @@
+{
+  "release": "f27fcf2a",
+  "base_url": "https://api.realyu.fun",
+  "version": "realyu-rc40-candidate-r2-20260923",
+  "checks": {
+    "fresh_production_rows_preserved": true,
+    "public_admin_login": true,
+    "public_team_overview": true,
+    "public_personal_login": true,
+    "member_cannot_read_team": true,
+    "generation_returned_png": true,
+    "edit_returned_png": true,
+    "images_billed_once_to_same_key": true
+  },
+  "all_final_checks_passed": true,
+  "preserved_business_tables": 25,
+  "image_bills": [
+    {
+      "id": 47,
+      "user_id": 3,
+      "token_id": 2,
+      "quota": 77602,
+      "image_tool_count": 1
+    },
+    {
+      "id": 51,
+      "user_id": 3,
+      "token_id": 2,
+      "quota": 79312,
+      "image_tool_count": 1
+    }
+  ],
+  "images": [
+    {
+      "kind": "generation",
+      "path": "C:\\srv\\realyu-newapi-releases\\20260924-rc40-f27fcf2a\\lab\\results\\cyberpunk-bbq-generation.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2818993
+    },
+    {
+      "kind": "edit",
+      "path": "C:\\srv\\realyu-newapi-releases\\20260924-rc40-f27fcf2a\\lab\\results\\cyberpunk-bbq-edit.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2557181
+    }
+  ],
+  "visual_review": {
+    "cat_and_bichon_barbecue_scene": true,
+    "apron_edit_preserved_scene": true
+  },
+  "prior_failed_attempt": {
+    "error": "HTTP 524 during first edit upload",
+    "image_charge": 0,
+    "status": "Later same-file uploads and a separate real edit passed; transient cause not conclusively resolved"
+  },
+  "gui_verification": "Public sign-in form rendered. Browser automation timed out during login; authenticated public API checks passed."
+}

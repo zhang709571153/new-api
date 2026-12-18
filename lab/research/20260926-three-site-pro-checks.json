@@ -1,0 +1,10 @@
+{
+  "date": "2026-09-26",
+  "routes": 13,
+  "checks_passed": 4,
+  "margin_scenarios_not_actuals": true,
+  "coupon_in_base_case": false,
+  "aigo_pro_route_model_base_unverified": true,
+  "currency": "CNY",
+  "exchange": 7
+}

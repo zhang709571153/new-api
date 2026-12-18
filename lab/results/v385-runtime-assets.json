@@ -1,0 +1,31 @@
+{
+  "runtime_release": "3.13.15-20260924",
+  "native_macos_executed": false,
+  "assets": {
+    "aarch64-apple-darwin": {
+      "sha256_verified": true,
+      "bytes": 25208410,
+      "licenses_preserved": 40,
+      "mach_o_architecture_verified": true,
+      "minimum_macos_version": "11.0.0"
+    },
+    "x86_64-apple-darwin": {
+      "sha256_verified": true,
+      "bytes": 24949933,
+      "licenses_preserved": 40,
+      "mach_o_architecture_verified": true,
+      "minimum_macos_version": "10.15.0"
+    },
+    "aarch64-unknown-linux-gnu": {
+      "sha256_verified": true,
+      "bytes": 29275189,
+      "licenses_preserved": 40
+    },
+    "x86_64-unknown-linux-gnu": {
+      "sha256_verified": true,
+      "bytes": 34993852,
+      "licenses_preserved": 40
+    }
+  },
+  "bundled_ca_verifies_public_tls": true
+}

@@ -1,0 +1,12 @@
+{
+  "version": "realyu-provider-v3.8.4-20260924",
+  "checks": {
+    "version": true,
+    "neutral_browser_title": true,
+    "no_old_brand_title": true,
+    "neutral_app_name": true,
+    "blank_icon": true,
+    "published_bundles_match": true
+  },
+  "all_passed": true
+}

@@ -1,0 +1,20 @@
+{
+  "verified_at": "2026-09-24 02:06:36 +0800",
+  "isolated_base": "http://127.0.0.1:20301",
+  "checks": {
+    "browser_admin_login": true,
+    "registration_link_and_form": true,
+    "simple_personal_and_supplier_navigation": true,
+    "dollar_balance": true,
+    "key_revealed_again_after_reload_same_value": true,
+    "secret_not_printed": true,
+    "supplier_team_member_rows": true,
+    "desktop_1280px_layout": true,
+    "narrow_443px_layout": true
+  },
+  "frontend_tests_passed": 39,
+  "typecheck_lint_format_build": "PASS",
+  "database_matrix_binary_sha256": "7bb51b7e461f623c1e51529c7c2cd28d78b6d6532fe0a6137ab098e93661b958",
+  "release_binary_sha256": "ff63d36e17bb1b44e5e6a005bad90fece1c382f345c73e77302eb77a8066c0ac",
+  "change_after_database_matrix": "Only frontend query guards for logout and user-keyed supplier cache; backend unchanged."
+}

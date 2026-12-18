@@ -1,0 +1,48 @@
+{
+  "checks": {
+    "fixture_team_has_member_allowance": true,
+    "only_default_group": true,
+    "default_group_name_and_price": true,
+    "public_pricing_configured_rate": true,
+    "cny_display_fixed_exchange": true,
+    "face_value_topup_configuration": true,
+    "ledger_unit_preserved": true,
+    "admin_70_cny_credits_70_cny": true,
+    "member_cannot_credit_self": true,
+    "image_fee_preserved": true,
+    "member_denied_channel_monitor": true,
+    "channel_usage_from_upstream": true,
+    "public_text_completed": true,
+    "single_charge": true,
+    "upstream_usage_exact": true,
+    "official_price_times_configured_rate": true,
+    "wallet_matches_request": true,
+    "workspace_preserves_usd_transport": true
+  },
+  "cleanup": {
+    "temporary_cny_grant": true,
+    "owner": true,
+    "member": true
+  },
+  "all_passed": true,
+  "started_at": "2026-09-26T10:32:23+0800",
+  "discount": 0.1,
+  "fixture_management_url": "http://127.0.0.1:18300",
+  "public_url": "https://api.realyu.fun",
+  "version": "realyu-provider-v3.8.8-20260926",
+  "subscription_window": {
+    "used_percent": 67,
+    "limit_window_seconds": 604800,
+    "reset_at": 1790721186
+  },
+  "request_id": "202609260232406902487008268d9d6pKhuGOd5",
+  "charged_usd": 4.4e-05,
+  "charged_cny": 0.000308,
+  "cny_per_usd": 7,
+  "usage": {
+    "input": 19,
+    "output": 5,
+    "cached_input": 0,
+    "cache_write": 0
+  }
+}

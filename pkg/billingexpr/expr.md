@@ -278,6 +278,15 @@ The usage-log UI treats `request_rules` as the authoritative rule list and rende
 
 ## Task Usage Expressions
 
+### Codex Responses service tier settlement
+
+For Codex subscription channels, pre-consumption uses the requested
+`param("service_tier")`. Settlement substitutes the upstream response's actual
+`service_tier` in a copy of the expression input. The original request remains
+unchanged. Missing or unrecognized response tiers settle as `default`, without
+an unverified Priority surcharge. Consume logs record `billed_service_tier` and
+`service_tier_reported`. Other channel types retain their existing contract.
+
 Task plugins can expose validated, provider-specific billing facts through
 `meta.usageSchema`. Expressions read those facts with `u("key")`. A literal key
 must be declared by the plugin schema before the expression can be saved. A

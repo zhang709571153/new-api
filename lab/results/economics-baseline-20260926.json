@@ -1,0 +1,12 @@
+{
+  "checked_at": "2026-09-26T10:23:32.372341+08:00",
+  "source": "read-only production database aggregate",
+  "payment_order_count": 0,
+  "enabled_upstream_channels": 1,
+  "offline_revenue": "not_available",
+  "upstream_monthly_cost_usd": {
+    "value": 200,
+    "source": "user supplied assumption, not invoice verified"
+  },
+  "realized_margin": "not_measurable_from_available_evidence"
+}

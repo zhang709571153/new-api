@@ -77,9 +77,9 @@ export function TagBatchEditDialog({
     const allGroups = new Set([...groupsData.data, ...groups])
     return [...allGroups].map((group) => ({
       value: group,
-      label: group,
+      label: group === 'default' ? t('Default Group') : group,
     }))
-  }, [groupsData, groups])
+  }, [groupsData, groups, t])
 
   useEffect(() => {
     if (open && currentTag) {

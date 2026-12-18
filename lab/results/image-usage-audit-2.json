@@ -1,0 +1,36 @@
+{
+  "test": "single real image usage audit",
+  "completed": true,
+  "cleanup": {
+    "owner": true,
+    "member": true
+  },
+  "usage": {
+    "input_tokens": 2327,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0
+    },
+    "output_tokens": 129,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 2456
+  },
+  "response_model": "gpt-5.6-luna",
+  "output_usage": [],
+  "items": [
+    {
+      "type": "image_generation_call",
+      "status": "in_progress"
+    },
+    {
+      "type": "image_generation_call",
+      "status": "completed",
+      "output_format": "png",
+      "quality": "medium",
+      "size": "1370x1148"
+    }
+  ],
+  "seconds": 59.67
+}

@@ -218,6 +218,21 @@ it('respects hidden columns and omits admin fields in the self view', () => {
   expect(screen.queryByText('enterprise-production')).not.toBeInTheDocument()
 })
 
+it.each([false, true])(
+  'only administrators see a group ratio on mobile when admin=%s',
+  (admin) => {
+    renderLogs({
+      admin,
+      logs: [
+        { ...log, other: JSON.stringify({ model_ratio: 5, group_ratio: 0.2 }) },
+      ],
+    })
+    const ratio = screen.queryByText('Group Ratio: 0.2×')
+    if (admin) expect(ratio).toBeVisible()
+    else expect(ratio).not.toBeInTheDocument()
+  }
+)
+
 it('keeps input, output and cache quantities readable without empty metric cells', () => {
   renderLogs()
   expect(screen.getByText('Input')).toBeVisible()

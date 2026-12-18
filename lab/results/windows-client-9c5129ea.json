@@ -1,0 +1,40 @@
+{
+  "run_id": "windows-client-9c5129ea",
+  "client_sha256": "ec5f61ae0b1c38505d8642561f5227fefffd3300ecdea7ae4d4bf68412c12268",
+  "checks": {
+    "python_not_on_path": true,
+    "published_bootstrap_matches_source": true,
+    "frontend_command_generated": true,
+    "installer_completed_without_python": true,
+    "image_tools_use_executable": true,
+    "installed_executable_matches": true,
+    "configuration_preserved_and_backed_up": true,
+    "key_login_saved_without_exposing_key_in_config": true,
+    "mcp_initialize_and_tools_without_python": true,
+    "invalid_image_rejected_by_packaged_tool": true,
+    "relogin_changes_only_credentials": true,
+    "image_helper_reads_replacement_key_without_reinstall": true,
+    "original_test_key_restored": true,
+    "codex_generated_and_edited_with_packaged_tool": true,
+    "edit_reuses_generated_image": true,
+    "generation_isolated_valid_png": true,
+    "edit_isolated_valid_png": true,
+    "wallet_key_and_bills_reconcile": true,
+    "two_image_bills_and_member_wallet_untouched": true,
+    "bounded_spend": true
+  },
+  "images_requested": true,
+  "public_installer": true,
+  "copied_command": true,
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "all_passed": true,
+  "image_seconds": 202.95,
+  "artifacts": [
+    "windows-client-9c5129ea-generation.png",
+    "windows-client-9c5129ea-edit.png"
+  ],
+  "charged_usd": 0.303156
+}

@@ -36,6 +36,7 @@ import {
   type ParsedTier,
 } from './billing-expr'
 import { compileBillingExpression } from './billing-expression/parser'
+import { evaluateBillingExpression } from './billing-expression/runtime'
 import {
   getCachePriceLabels,
   getTierCachePricingMode,
@@ -386,6 +387,26 @@ export function getDynamicPriceEntries(
   })
 }
 
+function selectDefaultTokenSummaryTier(
+  baseExpression: string,
+  summaryTiers: DynamicPricingTier[],
+  now: Date
+): DynamicPricingTier | null {
+  if (summaryTiers.length === 0) return null
+  if (summaryTiers.length === 1) return summaryTiers[0]
+  const evaluated = evaluateBillingExpression(baseExpression, {
+    now,
+    tokens: { p: 0, c: 0, cr: 0, cc: 0, len: 0 },
+  })
+  if (evaluated.status === 'success' && evaluated.matchedTier) {
+    const matches = summaryTiers.filter(
+      (item) => !isTaskPricingTier(item) && item.label === evaluated.matchedTier
+    )
+    if (matches.length === 1) return matches[0]
+  }
+  return summaryTiers[0]
+}
+
 export function getDynamicPricingSummary(
   model: PricingModel,
   options: DynamicPriceOptions
@@ -503,13 +524,14 @@ export function getDynamicPricingSummary(
   const baseExpression = splitBillingExprAndRequestRules(
     model.billing_expr || ''
   ).billingExpr
+  const now = options.now ?? new Date()
   const timeTiers = isTaskUsage
     ? null
-    : getCurrentTimePricingTiers(baseExpression, options.now ?? new Date())
+    : getCurrentTimePricingTiers(baseExpression, now)
   const summaryTiers = timeTiers ?? tiers
   const tier = isTaskUsage
     ? (summaryTiers.at(-1) ?? null)
-    : (summaryTiers[0] ?? null)
+    : selectDefaultTokenSummaryTier(baseExpression, summaryTiers, now)
   const priceOptions = {
     ...options,
     modelName: model.model_name,

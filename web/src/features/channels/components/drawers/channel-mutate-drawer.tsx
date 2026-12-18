@@ -807,9 +807,9 @@ export function ChannelMutateDrawer({
     const allGroups = new Set([...groupsData.data, ...(currentGroups || [])])
     return [...allGroups].map((group) => ({
       value: group,
-      label: group,
+      label: group === 'default' ? t('Default Group') : group,
     }))
-  }, [groupsData, currentGroups])
+  }, [groupsData, currentGroups, t])
 
   // Parse current models as array
   const currentModelsArray = useMemo(

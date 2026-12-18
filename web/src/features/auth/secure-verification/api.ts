@@ -264,10 +264,13 @@ export async function verify(
       !proof.proof_token ||
       proof.scope !== operation.scope ||
       proof.method !== input.method ||
-      proof.expires_at * 1000 <= Date.now()
+      !Number.isFinite(proof.expires_at) ||
+      proof.expires_at <= 0
     ) {
       throw new AuthOperationError('Verification proof was not returned')
     }
+    // The server validates expiry and single use when the action consumes this
+    // freshly issued proof. A browser clock cannot establish server expiry.
     return proof
   } catch (error) {
     throw AuthOperationError.from(error)
@@ -295,7 +298,8 @@ async function verifyPasskey(
     proof.proof_token &&
     proof.method === 'passkey' &&
     proof.scope === operation.scope &&
-    proof.expires_at * 1000 > Date.now()
+    Number.isFinite(proof.expires_at) &&
+    proof.expires_at > 0
   ) {
     rememberPasskeyRPID(passkey.rpID)
   }

@@ -83,7 +83,13 @@ func GetUserLogs(c *gin.Context) {
 		}
 		filter.StartTimestamp = startTimestamp
 	}
-	logs, total, err := model.GetUserLogs(c.GetInt("id"), filter, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	userId := c.GetInt("id")
+	scope, err := model.ResolveWorkspaceUsageScope(userId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	logs, total, err := model.GetUserLogs(userId, filter, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), scope)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -122,6 +128,14 @@ func exportLogs(c *gin.Context, all bool) {
 	filter.StartTimestamp = startTimestamp
 
 	userId := c.GetInt("id")
+	var usageScope *model.WorkspaceUsageScope
+	if !all {
+		usageScope, err = model.ResolveWorkspaceUsageScope(userId)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
 	release, ok, err := service.AcquireLogExportLock(userId)
 	if err != nil {
 		common.SysError(common.LogText("failed to lock log export: %s", err.Error()))
@@ -155,7 +169,7 @@ func exportLogs(c *gin.Context, all bool) {
 	if all {
 		err = model.StreamAllLogs(ctx, filter, c.GetInt("role"), writeLog)
 	} else {
-		err = model.StreamUserLogs(ctx, userId, filter, writeLog)
+		err = model.StreamUserLogs(ctx, userId, filter, writeLog, usageScope)
 	}
 	if ctx.Err() != nil {
 		return
@@ -225,6 +239,12 @@ func GetLogsStat(c *gin.Context) {
 }
 
 func GetLogsSelfStat(c *gin.Context) {
+	userId := c.GetInt("id")
+	scope, err := model.ResolveWorkspaceUsageScope(userId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	if c.GetInt("role") < common.RoleAdminUser {
@@ -238,7 +258,7 @@ func GetLogsSelfStat(c *gin.Context) {
 	modelName := c.Query("model_name")
 	channel, _ := strconv.Atoi(c.Query("channel"))
 	group := c.Query("group")
-	stat, err := model.SumUserUsedQuota(c.GetInt("id"), startTimestamp, endTimestamp, modelName, tokenName, channel, group)
+	stat, err := model.SumUserUsedQuota(userId, startTimestamp, endTimestamp, modelName, tokenName, channel, group, scope)
 	if err != nil {
 		common.ApiError(c, err)
 		return

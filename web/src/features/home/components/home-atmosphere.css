@@ -1,0 +1,663 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+.realyu-home {
+  --home-ink: #0b2544;
+  --home-muted: #48667e;
+  --home-line: rgb(42 146 192 / 17%);
+  --home-card: rgb(255 255 255 / 66%);
+  --home-card-strong: linear-gradient(
+    165deg,
+    rgb(255 255 255 / 88%) 0%,
+    rgb(255 255 255 / 58%) 100%
+  );
+  --home-rim: inset 0 1px 0 rgb(255 255 255 / 92%);
+  --home-elevation:
+    0 12px 34px -12px rgb(15 96 148 / 9%), 0 2px 6px rgb(15 96 148 / 4%);
+  --home-glow: rgb(63 191 238 / 18%);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  min-height: calc(100svh - 76px);
+  color: var(--home-ink);
+  background: linear-gradient(155deg, #f8fdff 0%, #edf9ff 48%, #f5fbff 100%);
+}
+
+.dark .realyu-home {
+  --home-ink: #f1f8ff;
+  --home-muted: #adc7df;
+  --home-line: rgb(120 204 248 / 17%);
+  --home-card: rgb(14 39 64 / 52%);
+  --home-card-strong: linear-gradient(
+    165deg,
+    rgb(18 47 78 / 68%) 0%,
+    rgb(10 28 49 / 48%) 100%
+  );
+  --home-rim: inset 0 1px 0 rgb(172 228 255 / 15%);
+  --home-elevation:
+    0 16px 40px -14px rgb(0 0 0 / 46%), 0 2px 8px rgb(0 0 0 / 24%);
+  --home-glow: rgb(44 178 255 / 13%);
+  background: linear-gradient(155deg, #040c18 0%, #071b31 52%, #061427 100%);
+}
+
+.realyu-atmosphere {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+}
+
+.realyu-aurora {
+  position: absolute;
+  width: min(80vw, 1100px);
+  height: min(70vw, 850px);
+  border-radius: 50%;
+  filter: blur(44px);
+  opacity: 0.72;
+  will-change: transform;
+  animation: realyu-sky-drift 22s ease-in-out infinite alternate;
+}
+
+.realyu-aurora-one {
+  top: -32%;
+  left: -24%;
+  background: radial-gradient(ellipse, rgb(67 201 255 / 54%), transparent 67%);
+}
+
+.realyu-aurora-two {
+  top: -12%;
+  right: -25%;
+  background: radial-gradient(ellipse, rgb(76 161 251 / 38%), transparent 66%);
+  animation-delay: -11s;
+  animation-duration: 27s;
+  animation-direction: alternate-reverse;
+}
+
+.realyu-aurora-three {
+  bottom: -66%;
+  left: 15%;
+  width: 90%;
+  height: 100%;
+  background: radial-gradient(ellipse, rgb(75 220 248 / 40%), transparent 67%);
+  animation-delay: -6s;
+  animation-duration: 19s;
+}
+
+.dark .realyu-aurora-one {
+  background: radial-gradient(ellipse, rgb(7 123 206 / 40%), transparent 66%);
+}
+
+.dark .realyu-aurora-two {
+  background: radial-gradient(ellipse, rgb(37 127 240 / 34%), transparent 66%);
+}
+
+.dark .realyu-aurora-three {
+  background: radial-gradient(ellipse, rgb(39 173 255 / 36%), transparent 64%);
+}
+
+.realyu-sky-texture {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1200px;
+  opacity: 0.22;
+  background-image: radial-gradient(
+    rgb(31 118 168 / 40%) 0.7px,
+    transparent 0.7px
+  );
+  background-size: 30px 30px;
+  mask-image: linear-gradient(transparent 7%, #000 70%, transparent);
+}
+
+.dark .realyu-sky-texture {
+  opacity: 0.28;
+  background-image: radial-gradient(
+    rgb(125 211 252 / 45%) 0.7px,
+    transparent 0.7px
+  );
+}
+
+.realyu-pointer-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 580px;
+  height: 580px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, var(--home-glow), transparent 66%);
+  transform: translate3d(
+    calc(var(--glow-x, 50vw) - 50%),
+    calc(var(--glow-y, 30vh) - 50%),
+    0
+  );
+  transition: opacity 450ms ease;
+}
+
+.realyu-home-hero {
+  min-height: min(720px, 80svh);
+  padding-top: clamp(6.25rem, 11vh, 7.75rem);
+  padding-bottom: 4rem;
+}
+
+.realyu-home-intro {
+  animation: realyu-home-enter 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.realyu-home-title {
+  font-size: clamp(2.5rem, 6.2vw, 5.4rem);
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  color: var(--home-ink);
+  text-shadow: 0 2px 30px rgb(255 255 255 / 24%);
+}
+
+.dark .realyu-home-title {
+  text-shadow: 0 2px 40px rgb(87 174 255 / 13%);
+}
+
+.realyu-home-muted {
+  color: var(--home-muted);
+}
+
+.realyu-home-primary {
+  color: #042e45;
+  border: 1px solid rgb(100 226 255 / 55%);
+  border-radius: 18px !important;
+  background: linear-gradient(120deg, #57dbf6, #24b9e9 65%, #41cbef);
+  box-shadow:
+    0 8px 28px rgb(15 169 215 / 18%),
+    inset 0 1px 0 rgb(255 255 255 / 50%);
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.realyu-home-primary:hover {
+  color: #042e45;
+  transform: translateY(-2px);
+  box-shadow:
+    0 12px 34px rgb(15 169 215 / 30%),
+    inset 0 1px 0 rgb(255 255 255 / 50%);
+}
+
+.realyu-home-secondary-pill {
+  color: var(--home-ink);
+  border-radius: 18px;
+  border: 1px solid var(--home-line);
+  background: var(--home-card-strong);
+  box-shadow: var(--home-rim), var(--home-elevation);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.realyu-home-secondary-pill:hover {
+  color: var(--home-ink);
+  transform: translateY(-2px);
+  border-color: rgb(42 175 226 / 40%);
+}
+
+.realyu-home-secondary {
+  color: var(--home-ink);
+}
+
+.realyu-home-secondary:hover {
+  background: var(--home-card);
+  color: var(--home-ink);
+}
+
+/* Below-Hero Interactive Models Glass Bubble Marquee Ribbon */
+.realyu-video-showcase {
+  animation: realyu-home-enter 860ms 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.realyu-brand-marquee {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding-block: 0.45rem;
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 9%,
+    #000 91%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 9%,
+    #000 91%,
+    transparent 100%
+  );
+}
+
+.realyu-brand-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: realyu-brand-scroll 36s linear infinite;
+}
+
+.realyu-brand-marquee:hover .realyu-brand-marquee-track {
+  animation-play-state: paused;
+}
+
+.realyu-brand-list {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.85rem;
+  padding-right: 0.85rem;
+}
+
+@media (min-width: 640px) {
+  .realyu-brand-list {
+    gap: 1.05rem;
+    padding-right: 1.05rem;
+  }
+}
+
+.realyu-video-pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.6rem;
+  white-space: nowrap;
+  border-radius: 9999px;
+  padding: 0.55rem 1.05rem 0.55rem 0.85rem;
+  font-size: 0.875rem;
+  color: var(--home-ink);
+  border: 1px solid var(--home-line);
+  background: var(--home-card-strong);
+  box-shadow:
+    var(--home-rim),
+    0 8px 22px -10px rgb(16 104 156 / 12%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.realyu-video-pill:hover {
+  transform: translateY(-2px);
+  border-color: rgb(38 176 226 / 46%);
+  box-shadow:
+    var(--home-rim),
+    0 12px 28px -8px rgb(22 152 208 / 22%);
+}
+
+@keyframes realyu-brand-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Multi-layer Specular Glass Surfaces */
+.realyu-home-benefit {
+  border: 1px solid var(--home-line);
+  border-radius: 24px;
+  background: var(--home-card-strong);
+  box-shadow: var(--home-rim), var(--home-elevation);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+  animation: realyu-home-enter 800ms 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.realyu-home-benefit:nth-child(2) {
+  animation-delay: 220ms;
+}
+
+.realyu-home-benefit:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+.realyu-home-benefit:hover {
+  transform: translateY(-4px);
+  border-color: rgb(48 180 230 / 42%);
+  box-shadow:
+    var(--home-rim),
+    0 18px 44px -12px rgb(18 114 170 / 15%);
+}
+
+.realyu-home-icon {
+  color: #0e7ca4;
+  border: 1px solid rgb(56 189 248 / 22%);
+  background: linear-gradient(
+    145deg,
+    rgb(228 248 255 / 95%),
+    rgb(174 234 252 / 44%)
+  );
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 90%);
+}
+
+.dark .realyu-home-icon {
+  color: #6ee0fc;
+  border-color: rgb(88 198 248 / 20%);
+  background: linear-gradient(
+    145deg,
+    rgb(32 94 138 / 45%),
+    rgb(18 58 92 / 26%)
+  );
+  box-shadow: inset 0 1px 0 rgb(168 228 255 / 16%);
+}
+
+.realyu-home-header {
+  background: rgb(248 253 255 / 82%);
+  border-color: rgb(46 142 183 / 10%);
+}
+
+.dark .realyu-home-header {
+  background: rgb(4 12 24 / 82%);
+  border-color: rgb(127 206 246 / 10%);
+}
+
+.realyu-home-footer {
+  background: #f5fbff;
+}
+
+.dark .realyu-home-footer {
+  background: #061427;
+}
+
+.realyu-orbit {
+  position: absolute;
+  width: 150%;
+  height: 520px;
+  top: 190px;
+  left: -25%;
+  border: 1px solid rgb(45 170 230 / 13%);
+  border-radius: 50%;
+  box-shadow: 0 0 60px rgb(51 177 248 / 5%);
+  animation: realyu-orbit-flow 18s ease-in-out infinite alternate;
+}
+
+.realyu-orbit-two {
+  top: 310px;
+  animation-delay: -9s;
+  animation-duration: 24s;
+  animation-direction: alternate-reverse;
+}
+
+.dark .realyu-orbit {
+  border-color: rgb(72 172 243 / 15%);
+  box-shadow: 0 -1px 40px rgb(51 177 248 / 7%);
+}
+
+.realyu-section-kicker {
+  color: #087fa6;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.dark .realyu-section-kicker {
+  color: #70dcfa;
+}
+
+.realyu-model-section {
+  padding-top: 3rem;
+}
+
+.realyu-discount-pill {
+  border: 1px solid var(--home-line);
+  background: var(--home-card-strong);
+  box-shadow: var(--home-rim), var(--home-elevation);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    background 200ms ease;
+}
+
+.realyu-discount-pill:hover {
+  transform: translateY(-2px);
+  border-color: rgb(46 178 228 / 40%);
+}
+
+.realyu-discount-pill[aria-selected='true'] {
+  border-color: #2aa4d0;
+  background: linear-gradient(
+    150deg,
+    rgb(184 235 253 / 62%),
+    rgb(232 249 255 / 92%)
+  );
+  box-shadow:
+    var(--home-rim),
+    0 0 0 1px rgb(42 164 208 / 22%),
+    0 12px 28px -10px rgb(24 150 202 / 18%);
+}
+
+.dark .realyu-discount-pill[aria-selected='true'] {
+  border-color: #38bdf8;
+  background: linear-gradient(
+    150deg,
+    rgb(32 118 172 / 42%),
+    rgb(14 38 64 / 78%)
+  );
+}
+
+.realyu-model-card {
+  border: 1px solid var(--home-line);
+  background: var(--home-card-strong);
+  box-shadow: var(--home-rim), var(--home-elevation);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.realyu-model-card:hover {
+  transform: translateY(-4px);
+  border-color: rgb(46 178 228 / 38%);
+}
+
+.realyu-model-card[aria-pressed='true'] {
+  border-color: #22a8ce;
+  box-shadow:
+    var(--home-rim),
+    0 0 0 1px rgb(34 168 206 / 26%),
+    0 16px 48px -10px rgb(26 164 214 / 16%);
+  background: linear-gradient(
+    150deg,
+    rgb(124 220 250 / 18%),
+    rgb(255 255 255 / 78%)
+  );
+}
+
+.dark .realyu-model-card[aria-pressed='true'] {
+  background: linear-gradient(
+    150deg,
+    rgb(36 138 196 / 26%),
+    rgb(14 38 64 / 68%)
+  );
+}
+
+.realyu-model-symbol {
+  color: #1387b1;
+}
+
+.dark .realyu-model-symbol {
+  color: #65d4f8;
+}
+
+.realyu-model-rates {
+  border-color: var(--home-line);
+}
+
+.realyu-estimator {
+  border: 1px solid var(--home-line);
+  background: var(--home-card-strong);
+  box-shadow: var(--home-rim), var(--home-elevation);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.realyu-estimate-result {
+  background: linear-gradient(
+    135deg,
+    rgb(43 177 230 / 13%),
+    rgb(70 147 236 / 5%)
+  );
+}
+
+.realyu-token-range {
+  min-height: 28px;
+}
+
+.realyu-token-meter {
+  background: rgb(85 169 210 / 15%);
+}
+
+.realyu-token-meter > span {
+  background: #24b9e9;
+  transition: width 200ms ease;
+}
+
+.realyu-token-meter > span + span {
+  background: #538eec;
+}
+
+@keyframes realyu-orbit-flow {
+  from {
+    transform: rotate(-12deg) translateY(-20px);
+  }
+  to {
+    transform: rotate(9deg) translateY(35px);
+  }
+}
+
+@keyframes realyu-sky-drift {
+  from {
+    transform: translate3d(0, 0, 0) rotate(-8deg) scale(1);
+  }
+  to {
+    transform: translate3d(12%, 12%, 0) rotate(14deg) scale(1.15);
+  }
+}
+
+@keyframes realyu-home-enter {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .realyu-home-hero {
+    min-height: 580px;
+    padding-top: 2rem;
+    padding-bottom: 3.5rem;
+  }
+  .realyu-aurora {
+    width: 130vw;
+    height: 120vw;
+    filter: blur(28px);
+  }
+  .realyu-aurora-one {
+    top: -5%;
+    left: -75%;
+  }
+  .realyu-aurora-two {
+    top: 0;
+    right: -80%;
+  }
+  .realyu-home-benefit,
+  .realyu-discount-pill,
+  .realyu-model-card,
+  .realyu-video-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .realyu-aurora,
+  .realyu-orbit,
+  .realyu-home-intro,
+  .realyu-video-showcase,
+  .realyu-home-benefit,
+  .realyu-brand-marquee-track {
+    animation: none;
+    will-change: auto;
+  }
+  .realyu-brand-marquee {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .realyu-brand-marquee-track {
+    width: 100%;
+    justify-content: center;
+  }
+  .realyu-brand-list {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-right: 0;
+    row-gap: 0.65rem;
+  }
+  .realyu-brand-clone {
+    display: none;
+  }
+  .realyu-home-primary,
+  .realyu-home-secondary-pill,
+  .realyu-video-pill,
+  .realyu-discount-pill,
+  .realyu-model-card,
+  .realyu-token-meter > span,
+  .realyu-home-benefit {
+    transition: none;
+  }
+  .realyu-home-primary:hover,
+  .realyu-home-secondary-pill:hover,
+  .realyu-video-pill:hover,
+  .realyu-discount-pill:hover,
+  .realyu-model-card:hover,
+  .realyu-home-benefit:hover {
+    transform: none;
+  }
+  .realyu-pointer-glow {
+    display: none;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .realyu-pointer-glow {
+    display: none;
+  }
+}

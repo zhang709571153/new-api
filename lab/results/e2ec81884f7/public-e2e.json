@@ -1,0 +1,124 @@
+{
+  "run_id": "e2ec81884f7",
+  "base_url": "https://api.realyu.fun",
+  "started_at": "2026-09-24T09:53:43+0800",
+  "client_proxy": false,
+  "checks": {
+    "public_registration_enabled": true,
+    "usd_display": true,
+    "anonymous_dashboard_denied": true,
+    "owner_register_login": true,
+    "member_register_login": true,
+    "outsider_register_login": true,
+    "secure_refresh_cookie": true,
+    "personal_single_key_idempotent": true,
+    "personal_key_repeat_reveal": true,
+    "logged_out_session_rejected": true,
+    "personal_key_survives_logout_login": true,
+    "ordinary_user_supplier_denied": true,
+    "api_key_dashboard_denied": true,
+    "cross_site_management_denied": true,
+    "invite_cannot_replay": true,
+    "invalid_invite_rejected": true,
+    "new_member_zero_allowance": true,
+    "zero_allowance_relay_denied": true,
+    "member_cannot_raise_allowance": true,
+    "member_cannot_reveal_other_member": true,
+    "outsider_cannot_raise_allowance": true,
+    "outsider_cannot_reveal_other_member": true,
+    "member_cannot_invite": true,
+    "negative_allowance_denied": true,
+    "owner_and_member_same_key": true,
+    "member_view_only_self": true,
+    "owner_view_whole_team": true,
+    "supplier_can_read_teams": true,
+    "native_token_uncap_denied": true,
+    "disabled_member_relay_denied": true,
+    "enable_preserves_allowance": true,
+    "old_key_denied_after_rotation": true,
+    "rotated_key_persists": true,
+    "rotated_key_models_access": true,
+    "management_rejections_free": true,
+    "key_response_no_store": true,
+    "published_setup.py": true,
+    "published_realyu_images.py": true,
+    "published_models.json": true,
+    "isolated_codex_api_key_install": true,
+    "codex_process_completed": true,
+    "exactly_generate_and_edit_succeeded": true,
+    "edit_uses_generated_file": true,
+    "generation_within_test_directory": true,
+    "generation_valid_png_1536x1024": true,
+    "edit_within_test_directory": true,
+    "edit_valid_png_1536x1024": true,
+    "edit_is_distinct": true,
+    "two_image_bills": true,
+    "each_image_charged_once": true,
+    "owner_token_ledger_exactly_reconcile": true,
+    "member_allowance_decreases_exactly": true,
+    "member_personal_wallet_untouched": true,
+    "image_attribution_correct": true,
+    "bounded_test_spend": true,
+    "member_usage_matches_requests": true,
+    "usage_no_secrets": true,
+    "health_after_acceptance": true
+  },
+  "failure": null,
+  "all_passed": true,
+  "images_requested": true,
+  "artifacts": [
+    {
+      "file": "C:\\Users\\chunhei\\.codex\\worktrees\\realyu-release-migration\\realyu-newapi-lab\\lab\\results\\e2ec81884f7\\generation.png",
+      "sha256": "207ef2810cf8d4dfdb2e8a97fa6022cd37a5aec431a885f54d811263f571f263",
+      "bytes": 2579820
+    },
+    {
+      "file": "C:\\Users\\chunhei\\.codex\\worktrees\\realyu-release-migration\\realyu-newapi-lab\\lab\\results\\e2ec81884f7\\edit.png",
+      "sha256": "9fddf7d69ad5aa25350fa344766b74ce830d82f788490dac0a4cf3e0d46cbc19",
+      "bytes": 2484922
+    }
+  ],
+  "cleanup": {
+    "member_disabled": true,
+    "outsider_disabled": true,
+    "owner_disabled": true
+  },
+  "version": "realyu-provider-v2-20260924",
+  "team_id": 2,
+  "user_ids": {
+    "owner": 6,
+    "member": 7,
+    "outsider": 8
+  },
+  "token_id": 7,
+  "codex_version": "codex-cli 0.155.0-alpha.16",
+  "image_seconds": 148.58,
+  "image_tools": [
+    {
+      "name": "generate_image",
+      "status": "completed",
+      "failed": false
+    },
+    {
+      "name": "edit_image",
+      "status": "completed",
+      "failed": false
+    }
+  ],
+  "charged_usd": 0.499024,
+  "consume_log_ids": [
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63
+  ],
+  "image_channels": [
+    2,
+    2
+  ],
+  "finished_at": "2026-09-24T09:57:30+0800"
+}

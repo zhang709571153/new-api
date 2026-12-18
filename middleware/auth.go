@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
+	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
@@ -468,10 +469,8 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			key = strings.TrimSpace(key[7:])
 		}
 		key = strings.TrimPrefix(key, "sk-")
-		parts := strings.Split(key, "-")
-		key = parts[0]
 
-		token, err := model.GetTokenByKey(key, false)
+		token, err := lookupTokenReadOnlyWithHyphenCompat(key)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				common.ApiErrorStatus(c, http.StatusUnauthorized, errors.New(common.TranslateMessage(c, i18n.MsgTokenInvalid)))
@@ -481,6 +480,15 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			}
 			c.Abort()
 			return
+		}
+
+		teamID, err := model.ValidateWorkspaceTokenWithTeam(token)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "message": "API key unavailable"})
+			return
+		}
+		if teamID > 0 {
+			c.Set("workspace_team_id", teamID)
 		}
 
 		// TokenAuthReadOnly must keep allowing other token states to query read-only
@@ -568,14 +576,12 @@ func TokenAuth() func(c *gin.Context) {
 				key = strings.TrimSpace(key[7:])
 			}
 			key = strings.TrimPrefix(key, "sk-")
-			parts = strings.Split(key, "-")
-			key = parts[0]
 		} else {
 			key = strings.TrimPrefix(key, "sk-")
-			parts = strings.Split(key, "-")
-			key = parts[0]
 		}
-		token, err := model.ValidateUserToken(key)
+		var token *model.Token
+		var err error
+		token, parts, err = validateTokenWithHyphenCompat(key)
 		if token != nil {
 			id := c.GetInt("id")
 			if id == 0 {
@@ -592,6 +598,30 @@ func TokenAuth() func(c *gin.Context) {
 					common.TranslateMessage(c, i18n.MsgTokenInvalid))
 			}
 			return
+		}
+
+		teamID, err := model.ValidateWorkspaceTokenWithTeam(token)
+		if err != nil {
+			abortWithOpenAiMessage(c, http.StatusUnauthorized, "API key unavailable")
+			return
+		}
+		if token.WorkspaceUserID > 0 {
+			c.Set("workspace_user_id", token.WorkspaceUserID)
+			if teamID > 0 {
+				c.Set("workspace_team_id", teamID)
+			}
+			// Legacy task ownership is billing-user based. This GPT workspace
+			// does not expose those protocols to members until task storage can
+			// distinguish the actual member; otherwise one key could read another
+			// member's retained task. Native Responses and Images remain available.
+			if token.WorkspaceUserID != token.UserId {
+				route := c.FullPath()
+				_, pluginRoute := c.Get(pluginruntime.ContextKeyPinnedRoute)
+				if pluginRoute || strings.HasPrefix(route, "/v1/tasks/") || strings.HasPrefix(route, "/v1/videos") || strings.HasPrefix(route, "/mj/") || strings.HasPrefix(route, "/:mode/mj/") || (c.Request.Method == http.MethodGet && route == "/v1/responses/:response_id") {
+					abortWithOpenAiMessage(c, http.StatusForbidden, "This team API key supports GPT Responses and Images, not task plugins.")
+					return
+				}
+			}
 		}
 
 		allowIps := token.GetIpLimits()
@@ -629,6 +659,15 @@ func TokenAuth() func(c *gin.Context) {
 		}
 
 		userCache.WriteContext(c)
+		if token.WorkspaceUserID > 0 {
+			// Personal and team keys use the billing owner's allowance first.
+			// An exhausted managed subscription must not bypass its weekly cap
+			// through a user-selected wallet preference. With no active allowance,
+			// the existing billing engine falls back to the owner's PAYGO balance.
+			settings := userCache.GetSetting()
+			settings.BillingPreference = "subscription_first"
+			common.SetContextKey(c, constant.ContextKeyUserSetting, settings)
+		}
 
 		userGroup := userCache.Group
 		tokenGroup := token.Group
@@ -655,6 +694,50 @@ func TokenAuth() func(c *gin.Context) {
 		}
 		c.Next()
 	}
+}
+
+// lookupTokenReadOnlyWithHyphenCompat preserves Sub2API/legacy keys containing
+// hyphens after "sk-" (or without an "sk-" prefix) by checking the full key
+// before falling back to channel-affinity suffix splitting ("<key>-<channelId>").
+func lookupTokenReadOnlyWithHyphenCompat(trimmedKey string) (*model.Token, error) {
+	if !strings.Contains(trimmedKey, "-") {
+		return model.GetTokenByKey(trimmedKey, false)
+	}
+	token, err := model.GetTokenByKey(trimmedKey, false)
+	if err == nil || !errors.Is(err, gorm.ErrRecordNotFound) {
+		return token, err
+	}
+	if lastDash := strings.LastIndex(trimmedKey, "-"); lastDash > 0 && lastDash != strings.Index(trimmedKey, "-") {
+		if t2, err2 := model.GetTokenByKey(trimmedKey[:lastDash], false); err2 == nil || !errors.Is(err2, gorm.ErrRecordNotFound) {
+			return t2, err2
+		}
+	}
+	parts := strings.Split(trimmedKey, "-")
+	return model.GetTokenByKey(parts[0], false)
+}
+
+// validateTokenWithHyphenCompat resolves relay tokens while supporting both:
+//  1. Unmodified Sub2API/legacy keys whose body contains "-" (matched as full key, len(parts)==1)
+//  2. Admin channel-affinity suffix "<key>-<channelId>" when the full string is not a stored token.
+func validateTokenWithHyphenCompat(trimmedKey string) (*model.Token, []string, error) {
+	if !strings.Contains(trimmedKey, "-") {
+		token, err := model.ValidateUserToken(trimmedKey)
+		return token, []string{trimmedKey}, err
+	}
+	token, err := model.ValidateUserToken(trimmedKey)
+	if err == nil || token != nil || errors.Is(err, model.ErrDatabase) {
+		return token, []string{trimmedKey}, err
+	}
+	if lastDash := strings.LastIndex(trimmedKey, "-"); lastDash > 0 && lastDash != strings.Index(trimmedKey, "-") {
+		prefixKey := trimmedKey[:lastDash]
+		suffix := trimmedKey[lastDash+1:]
+		if t2, err2 := model.ValidateUserToken(prefixKey); err2 == nil || t2 != nil || errors.Is(err2, model.ErrDatabase) {
+			return t2, []string{prefixKey, suffix}, err2
+		}
+	}
+	parts := strings.Split(trimmedKey, "-")
+	t3, err3 := model.ValidateUserToken(parts[0])
+	return t3, parts, err3
 }
 
 func applyWebSocketSubprotocolAuthorization(header http.Header) bool {

@@ -202,7 +202,7 @@ export const PricingSidebar = memo(function PricingSidebar(
     },
     ...props.groups.map((group) => ({
       value: group,
-      label: group,
+      label: group === 'default' ? t('Default Group') : group,
       suffix: formatGroupRatio(props.groupRatios?.[group]),
     })),
   ]

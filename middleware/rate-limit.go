@@ -2,10 +2,12 @@ package middleware
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
@@ -157,8 +159,41 @@ func writeRateLimited(c *gin.Context, retryAfterSeconds int64) {
 	if retryAfterSeconds > 0 {
 		c.Header("Retry-After", strconv.FormatInt(retryAfterSeconds, 10))
 	}
-	c.Status(http.StatusTooManyRequests)
-	c.Abort()
+	c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+		"success": false, "code": "RATE_LIMITED",
+		"message": "操作较频繁，请稍后再试。", "retry_after": retryAfterSeconds,
+	})
+}
+
+// Session renewal and password attempts must never consume the same bucket.
+func SessionRefreshRateLimit() gin.HandlerFunc {
+	return rateLimitFactory(120, 60, "session-refresh")
+}
+
+func LoginIPRateLimit() gin.HandlerFunc {
+	if !common.CriticalRateLimitEnable {
+		return defNext
+	}
+	return rateLimitFactory(60, 60, "password-login-ip")
+}
+
+// Account-wide protection survives IP rotation, without putting coworkers
+// behind the same NAT in a shared 20-minute lockout. Hashes keep names out of keys.
+func CheckLoginAccountRateLimit(c *gin.Context, username string) bool {
+	if !common.CriticalRateLimitEnable {
+		return true
+	}
+	digest := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(username))))
+	key := fmt.Sprintf("%s:password-account:%x", redisRateLimitNamespace, digest)
+	if common.RedisEnabled {
+		userRedisRateLimiter(c, common.CriticalRateLimitNum, common.CriticalRateLimitDuration, key)
+	} else {
+		inMemoryRateLimiter.Init(common.RateLimitKeyExpirationDuration)
+		if !inMemoryRateLimiter.Request(key, common.CriticalRateLimitNum, common.CriticalRateLimitDuration) {
+			writeRateLimited(c, common.CriticalRateLimitDuration)
+		}
+	}
+	return !c.IsAborted()
 }
 
 func rateLimitFactory(maxRequestNum int, duration int64, mark string) func(c *gin.Context) {
@@ -219,6 +254,13 @@ func UserCriticalRateLimit(scope string) func(c *gin.Context) {
 		common.CriticalRateLimitDuration,
 		"UC:"+scope,
 	)
+}
+
+// Workspace writes are authenticated and may legitimately be frequent while
+// a team owner onboards members. Coworkers sharing an IP must not share the
+// login/password-protection bucket.
+func WorkspaceWriteRateLimit() func(c *gin.Context) {
+	return userRateLimitFactory(60, 60, "workspace-write")
 }
 
 func DownloadRateLimit() func(c *gin.Context) {

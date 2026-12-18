@@ -41,10 +41,13 @@ func flowQuotaBaseQuery(startTime int64, endTime int64) *gorm.DB {
 }
 
 func getSelfFlowQuotaData(startTime int64, endTime int64, userID int) ([]*FlowQuotaData, error) {
+	scope, err := ResolveWorkspaceUsageScope(userID)
+	if err != nil {
+		return nil, err
+	}
 	rows := make([]*FlowQuotaData, 0)
-	err := flowQuotaBaseQuery(startTime, endTime).
+	err = scope.Apply(flowQuotaBaseQuery(startTime, endTime)).
 		Select("token_id, use_group, model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("user_id = ?", userID).
 		Group("token_id, use_group, model_name").
 		Order("quota DESC").
 		Find(&rows).Error

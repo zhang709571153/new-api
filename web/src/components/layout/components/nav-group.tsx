@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { type ReactNode, useState, useEffect } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -46,6 +46,7 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { cn } from '@/lib/utils'
 
 import { checkIsActive } from '../lib/url-utils'
 import type {
@@ -58,54 +59,75 @@ import { ChatPresetsItem } from './chat-presets-item'
 
 /**
  * Sidebar navigation group component
- * Renders a group of navigation items, supporting regular links and collapsible submenus
+ * Renders a collapsible section (`平台管理`, `我的账户`, etc.) supporting regular links and collapsible submenus
  */
-export function NavGroup({ title, items }: NavGroupProps) {
+export function NavGroup(props: NavGroupProps) {
   const { state, isMobile } = useSidebar()
   const href = useLocation({ select: (location) => location.href })
+  const [groupOpen, setGroupOpen] = useState(true)
+  const isCollapsedRail = state === 'collapsed' && !isMobile
+  const showItems = isCollapsedRail || groupOpen
 
   return (
     <SidebarGroup className='px-2 py-1'>
-      <SidebarGroupLabel className='text-muted-foreground/70 px-2 text-[11px] font-medium tracking-wider uppercase'>
-        {title}
+      <SidebarGroupLabel
+        render={
+          <button
+            type='button'
+            aria-expanded={groupOpen}
+            onClick={() => setGroupOpen((prev) => !prev)}
+          />
+        }
+        className='text-muted-foreground/80 hover:text-foreground flex w-full cursor-pointer items-center justify-between px-2 text-xs font-medium transition-colors'
+      >
+        <span className='truncate'>{props.title}</span>
+        <ChevronDown
+          aria-hidden='true'
+          className={cn(
+            'size-3.5 shrink-0 transition-transform duration-200',
+            groupOpen && 'rotate-180'
+          )}
+        />
       </SidebarGroupLabel>
-      <SidebarMenu>
-        {items.map((item) => {
-          const key = `${item.title}-${item.url || item.type}`
+      {showItems && (
+        <SidebarMenu>
+          {props.items.map((item) => {
+            const key = `${item.title}-${item.url || item.type}`
 
-          // Special handling: dynamic chat presets list
-          if (item.type === 'chat-presets') {
-            return <ChatPresetsItem key={key} item={item as NavChatPresets} />
-          }
+            // Special handling: dynamic chat presets list
+            if (item.type === 'chat-presets') {
+              return <ChatPresetsItem key={key} item={item as NavChatPresets} />
+            }
 
-          // If no sub-items, render regular link
-          if (!item.items) {
+            // If no sub-items, render regular link
+            if (!item.items) {
+              return (
+                <SidebarMenuLink key={key} item={item as NavLink} href={href} />
+              )
+            }
+
+            // In collapsed state on non-mobile, render dropdown menu
+            if (isCollapsedRail) {
+              return (
+                <SidebarMenuCollapsedDropdown
+                  key={key}
+                  item={item as NavCollapsible}
+                  href={href}
+                />
+              )
+            }
+
+            // Render collapsible menu
             return (
-              <SidebarMenuLink key={key} item={item as NavLink} href={href} />
-            )
-          }
-
-          // In collapsed state on non-mobile, render dropdown menu
-          if (state === 'collapsed' && !isMobile) {
-            return (
-              <SidebarMenuCollapsedDropdown
+              <SidebarMenuCollapsible
                 key={key}
                 item={item as NavCollapsible}
                 href={href}
               />
             )
-          }
-
-          // Render collapsible menu
-          return (
-            <SidebarMenuCollapsible
-              key={key}
-              item={item as NavCollapsible}
-              href={href}
-            />
-          )
-        })}
-      </SidebarMenu>
+          })}
+        </SidebarMenu>
+      )}
     </SidebarGroup>
   )
 }
@@ -181,7 +203,7 @@ function SidebarMenuCollapsible({
         {item.icon && <item.icon className='shrink-0' />}
         <span className='min-w-0 flex-1 truncate'>{item.title}</span>
         {item.badge && <NavBadge>{item.badge}</NavBadge>}
-        <ChevronRight className='ms-auto size-4 shrink-0 transition-transform duration-200 group-data-[panel-open]/collapsible-trigger:rotate-90' />
+        <ChevronDown className='ms-auto size-4 shrink-0 transition-transform duration-200 group-data-[panel-open]/collapsible-trigger:rotate-180' />
       </CollapsibleTrigger>
       <CollapsibleContent className='CollapsibleContent'>
         <SidebarMenuSub>

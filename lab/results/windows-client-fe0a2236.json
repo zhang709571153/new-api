@@ -1,0 +1,20 @@
+{
+  "run_id": "windows-client-fe0a2236",
+  "client_sha256": "cdb7a539b3199d5636dca0280ae45905d95053491942a229ffd01143259bc7c0",
+  "checks": {
+    "python_not_on_path": true,
+    "published_bootstrap_matches_source": true,
+    "installer_completed_without_python": false
+  },
+  "images_requested": false,
+  "public_installer": true,
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "all_passed": false,
+  "failure": {
+    "type": "AssertionError",
+    "stage": "installer_completed_without_python"
+  }
+}

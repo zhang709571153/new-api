@@ -60,9 +60,15 @@ export function ProfileDropdown() {
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
-          render={<Button variant='ghost' className='relative size-6 p-0' />}
+          render={
+            <Button
+              variant='ghost'
+              aria-label={avatarName}
+              className='relative h-11 min-w-0 gap-2 rounded-xl px-1.5 sm:px-2'
+            />
+          }
         >
-          <Avatar className='size-6'>
+          <Avatar className='size-7 shrink-0'>
             <AvatarFallback
               className={`${avatarFallbackClassName} text-[11px]`}
               style={avatarFallbackStyle}
@@ -70,6 +76,9 @@ export function ProfileDropdown() {
               {avatarFallback}
             </AvatarFallback>
           </Avatar>
+          <span className='max-w-6 truncate text-sm font-medium min-[360px]:max-w-12 min-[420px]:max-w-24 sm:max-w-40'>
+            {avatarName}
+          </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end' sideOffset={8} className='w-56'>
           <div className='flex items-center gap-2 px-1.5 py-1.5'>

@@ -1,0 +1,22 @@
+{
+  "checks": {
+    "bootstrap_and_setup_20_tests": true,
+    "frontend_49_tests": true,
+    "typecheck": true,
+    "affected_frontend_lint_no_errors": true,
+    "affected_frontend_format": true,
+    "production_build": true
+  },
+  "unix_scope": "Real POSIX shell without Python on PATH; network, host architecture and foreign interpreter use fixtures. No native macOS/Linux execution.",
+  "bootstrap_cases": [
+    "fresh install",
+    "cached repeat",
+    "Apple Silicon and Intel selection",
+    "Linux architecture selection",
+    "corrupt archive",
+    "network failure",
+    "installer failure",
+    "corrupt cached CA"
+  ],
+  "all_passed": true
+}

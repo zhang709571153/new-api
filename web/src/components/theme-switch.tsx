@@ -30,17 +30,36 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTheme } from '@/context/theme-provider'
 
-export function ThemeSwitch() {
+export function ThemeSwitch({ direct = false }: { direct?: boolean }) {
   const { t } = useTranslation()
-  const { theme, setTheme } = useTheme()
+  const { theme, resolvedTheme, setTheme } = useTheme()
 
   /* Update theme-color meta tag
    * when theme is updated */
   useEffect(() => {
-    const themeColor = theme === 'dark' ? '#020817' : '#fff'
+    const themeColor = resolvedTheme === 'dark' ? '#020817' : '#fff'
     const metaThemeColor = document.querySelector("meta[name='theme-color']")
     if (metaThemeColor) metaThemeColor.setAttribute('content', themeColor)
-  }, [theme])
+  }, [resolvedTheme])
+
+  if (direct) {
+    return (
+      <Button
+        variant='ghost'
+        size='icon'
+        className='size-11 shrink-0 rounded-xl'
+        aria-label={t('Toggle theme')}
+        aria-pressed={resolvedTheme === 'dark'}
+        onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+      >
+        {resolvedTheme === 'dark' ? (
+          <Moon className='size-5' />
+        ) : (
+          <Sun className='size-5' />
+        )}
+      </Button>
+    )
+  }
 
   return (
     <DropdownMenu modal={false}>

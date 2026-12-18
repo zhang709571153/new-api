@@ -600,8 +600,14 @@ func GetAllLogs(filter LogFilter, startIdx int, num int) (logs []*Log, total int
 
 const logSearchCountLimit = 10000
 
-func GetUserLogs(userId int, filter LogFilter, startIdx int, num int) (logs []*Log, total int64, err error) {
-	tx, err := filter.apply(LOG_DB.Where("logs.user_id = ?", userId))
+func GetUserLogs(userId int, filter LogFilter, startIdx int, num int, scopes ...*WorkspaceUsageScope) (logs []*Log, total int64, err error) {
+	query := LOG_DB.Model(&Log{})
+	if len(scopes) > 0 && scopes[0] != nil {
+		query = scopes[0].Apply(query)
+	} else {
+		query = query.Where("logs.user_id = ?", userId)
+	}
+	tx, err := filter.apply(query)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -655,8 +661,14 @@ func StreamAllLogs(ctx context.Context, filter LogFilter, role int, fn func(*Log
 
 // StreamUserLogs is StreamAllLogs for one user's own logs, shaped like the
 // user log list.
-func StreamUserLogs(ctx context.Context, userId int, filter LogFilter, fn func(*Log) error) error {
-	tx, err := filter.apply(LOG_DB.WithContext(ctx).Where("logs.user_id = ?", userId))
+func StreamUserLogs(ctx context.Context, userId int, filter LogFilter, fn func(*Log) error, scopes ...*WorkspaceUsageScope) error {
+	query := LOG_DB.WithContext(ctx)
+	if len(scopes) > 0 && scopes[0] != nil {
+		query = scopes[0].Apply(query)
+	} else {
+		query = query.Where("logs.user_id = ?", userId)
+	}
+	tx, err := filter.apply(query)
 	if err != nil {
 		return err
 	}
@@ -708,11 +720,17 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	return sumUsedQuota(logs, startTimestamp, endTimestamp, modelName, tokenName, channel, group)
 }
 
-func SumUserUsedQuota(userId int, startTimestamp, endTimestamp int64, modelName, tokenName string, channel int, group string) (Stat, error) {
+func SumUserUsedQuota(userId int, startTimestamp, endTimestamp int64, modelName, tokenName string, channel int, group string, scopes ...*WorkspaceUsageScope) (Stat, error) {
 	if userId <= 0 {
 		return Stat{}, common.NewMessage("Invalid user ID")
 	}
-	return sumUsedQuota(LOG_DB.Where("logs.user_id = ?", userId), startTimestamp, endTimestamp, modelName, tokenName, channel, group)
+	query := LOG_DB
+	if len(scopes) > 0 && scopes[0] != nil {
+		query = scopes[0].Apply(query)
+	} else {
+		query = query.Where("logs.user_id = ?", userId)
+	}
+	return sumUsedQuota(query, startTimestamp, endTimestamp, modelName, tokenName, channel, group)
 }
 
 func sumUsedQuota(logs *gorm.DB, startTimestamp, endTimestamp int64, modelName, tokenName string, channel int, group string) (stat Stat, err error) {

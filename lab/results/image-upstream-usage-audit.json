@@ -1,0 +1,31 @@
+{
+  "completed": true,
+  "items": [
+    {
+      "type": "image_generation_call",
+      "status": "in_progress"
+    },
+    {
+      "type": "image_generation_call",
+      "status": "completed",
+      "output_format": "png",
+      "quality": "medium",
+      "size": "1536x1024"
+    }
+  ],
+  "direct_upstream_audit": true,
+  "usage": {
+    "input_tokens": 2301,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0
+    },
+    "output_tokens": 118,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 2419
+  },
+  "response_model": "gpt-5.6-luna",
+  "output_usage": []
+}

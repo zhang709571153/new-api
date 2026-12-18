@@ -22,6 +22,10 @@ const (
 // 会话已存在时（任务重试换到另一个渠道）把预扣补到 preConsumedQuota，
 // 和首次预扣一样必须由余额覆盖。
 func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycommon.RelayInfo) *types.NewAPIError {
+	return PreConsumeBillingWithGroupHook(c, preConsumedQuota, relayInfo, nil)
+}
+
+func PreConsumeBillingWithGroupHook(c *gin.Context, preConsumedQuota int, relayInfo *relaycommon.RelayInfo, onPersonalGroupSwitch func(actorGroup string) (int, *types.NewAPIError)) *types.NewAPIError {
 	if relayInfo != nil && relayInfo.QuotaClamp != nil {
 		return types.NewErrorWithStatusCode(
 			relayInfo.QuotaClamp,
@@ -48,11 +52,13 @@ func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycom
 		}
 		return nil
 	}
-	session, apiErr := NewBillingSession(c, relayInfo, preConsumedQuota)
+	session, apiErr := NewBillingSessionWithGroupHook(c, relayInfo, preConsumedQuota, onPersonalGroupSwitch)
 	if apiErr != nil {
 		return apiErr
 	}
-	relayInfo.Billing = session
+	if session != nil {
+		relayInfo.Billing = session
+	}
 	return nil
 }
 

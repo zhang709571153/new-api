@@ -69,7 +69,7 @@ export function ApiKeyQuotaCell(props: ApiKeyQuotaCellProps) {
     ? `${t('Remaining')} ${formattedRemaining}; ${t('Remaining percentage')} ${formattedPercentage}%`
     : `${t('Remaining')} ${formattedRemaining}`
   const triggerLabel = props.apiKey.unlimited_quota
-    ? `${t('Unlimited')}; ${usageDescription}`
+    ? `${t('Account allowance')}; ${usageDescription}`
     : `${remainingDescription}; ${usageDescription}`
 
   const details = []
@@ -152,7 +152,9 @@ export function ApiKeyQuotaCell(props: ApiKeyQuotaCellProps) {
               'text-muted-foreground'
           )}
         >
-          {props.apiKey.unlimited_quota ? t('Unlimited') : formattedRemaining}
+          {props.apiKey.unlimited_quota
+            ? t('Account allowance')
+            : formattedRemaining}
         </span>
         {props.variant === 'card' && (
           <span className='text-muted-foreground'>{t('Used amount')}</span>

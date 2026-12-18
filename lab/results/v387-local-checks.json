@@ -1,0 +1,24 @@
+{
+  "release": "realyu-provider-v3.8.7-20260926",
+  "scope": "Restore complete Realyu image branding",
+  "frontend_tests": {
+    "files": 4,
+    "passed": 50,
+    "suites": [
+      "branding",
+      "status-query",
+      "build-favicon",
+      "home/onboarding"
+    ]
+  },
+  "typecheck": "passed",
+  "modified_file_lint": "passed",
+  "web_build": "passed",
+  "go_build": "passed",
+  "before_fix_branding_tests": {
+    "failed": 9,
+    "passed": 6
+  },
+  "visual_browser_check": "Unavailable: in-app browser binding timed out. No screenshot verification claimed.",
+  "model_prefix": "Investigation confirmed client-side stripping; user deferred change. Catalog and client unchanged."
+}

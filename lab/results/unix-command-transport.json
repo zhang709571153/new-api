@@ -1,0 +1,10 @@
+{
+  "transport": "POSIX shell on Windows; mocked download and temporary-file utilities; real child shell",
+  "checks": {
+    "embedded_key_reaches_stdin": true,
+    "download_failure_stops_installation": true,
+    "cleanup_trap_runs_in_both_cases": true
+  },
+  "native_macos_linux_e2e": false,
+  "all_passed": true
+}

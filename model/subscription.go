@@ -8,9 +8,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/pkg/cachex"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/samber/hot"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -34,9 +36,17 @@ const (
 	SubscriptionResetCustom  = "custom"
 )
 
+const (
+	SubscriptionFundingScopePersonal = "personal"
+	SubscriptionFundingScopeTeam     = "team"
+)
+
 var (
 	ErrSubscriptionOrderNotFound      = errors.New("subscription order not found")
 	ErrSubscriptionOrderStatusInvalid = errors.New("subscription order status invalid")
+	ErrSubscriptionQuotaUnavailable   = errors.New("subscription quota unavailable")
+	ErrTeamSubscriptionUnavailable    = errors.New("team subscription unavailable")
+	ErrTeamAlreadyOwned               = common.NewMessage("You already own a team")
 )
 
 const (
@@ -194,6 +204,11 @@ type SubscriptionPlan struct {
 	// Total quota (amount in quota units, 0 = unlimited)
 	TotalAmount int64 `json:"total_amount" gorm:"type:bigint;not null;default:0"`
 
+	// Funding scope ("personal" or "team"), team seat cap and optional weekly quota cap
+	FundingScope string `json:"funding_scope" gorm:"type:varchar(16);default:'personal'"`
+	SeatLimit    int    `json:"seat_limit" gorm:"type:int;not null;default:0"`
+	WeeklyAmount int64  `json:"weekly_amount" gorm:"type:bigint;not null;default:0"`
+
 	// Quota reset period for plan
 	QuotaResetPeriod        string `json:"quota_reset_period" gorm:"type:varchar(16);default:'never'"`
 	QuotaResetCustomSeconds int64  `json:"quota_reset_custom_seconds" gorm:"type:bigint;default:0"`
@@ -221,6 +236,22 @@ func (p *SubscriptionPlan) NormalizeDefaults() {
 	if p.AllowWalletOverflow == nil {
 		p.AllowWalletOverflow = common.GetPointer(true)
 	}
+	scope := strings.ToLower(strings.TrimSpace(p.FundingScope))
+	if scope == "" {
+		p.FundingScope = SubscriptionFundingScopePersonal
+	} else {
+		p.FundingScope = scope
+	}
+	currency := strings.ToUpper(strings.TrimSpace(p.Currency))
+	if currency == "" {
+		p.Currency = "USD"
+	} else {
+		p.Currency = currency
+	}
+}
+
+func (p *SubscriptionPlan) IsTeamScope() bool {
+	return p != nil && strings.EqualFold(strings.TrimSpace(p.FundingScope), SubscriptionFundingScopeTeam)
 }
 
 // Subscription order (payment -> webhook -> create UserSubscription)
@@ -230,6 +261,13 @@ type SubscriptionOrder struct {
 	PlanId int     `json:"plan_id" gorm:"index"`
 	Money  float64 `json:"money"`
 
+	Currency     string `json:"currency" gorm:"type:varchar(8);default:'USD'"`
+	FundingScope string `json:"funding_scope" gorm:"type:varchar(16);default:'personal'"`
+	SeatLimit    int    `json:"seat_limit" gorm:"type:int;not null;default:0"`
+	WeeklyAmount int64  `json:"weekly_amount" gorm:"type:bigint;not null;default:0"`
+	TeamName     string `json:"team_name" gorm:"type:varchar(80);default:''"`
+	TeamId       int    `json:"team_id" gorm:"type:int;not null;default:0;index"`
+
 	TradeNo         string `json:"trade_no" gorm:"unique;type:varchar(255);index"`
 	PaymentMethod   string `json:"payment_method" gorm:"type:varchar(50)"`
 	PaymentProvider string `json:"payment_provider" gorm:"type:varchar(50);default:''"`
@@ -238,6 +276,80 @@ type SubscriptionOrder struct {
 	CompleteTime    int64  `json:"complete_time"`
 
 	ProviderPayload string `json:"provider_payload" gorm:"type:text"`
+}
+
+func NewSubscriptionOrderSnapshot(userId int, plan *SubscriptionPlan, tradeNo, paymentMethod, paymentProvider, teamName string) *SubscriptionOrder {
+	currency := "USD"
+	fundingScope := SubscriptionFundingScopePersonal
+	seatLimit := 0
+	weeklyAmount := int64(0)
+	money := 0.0
+	planId := 0
+	if plan != nil {
+		plan.NormalizeDefaults()
+		planId = plan.Id
+		money = plan.PriceAmount
+		currency = plan.Currency
+		fundingScope = plan.FundingScope
+		if plan.IsTeamScope() {
+			seatLimit = plan.SeatLimit
+		}
+		weeklyAmount = plan.WeeklyAmount
+	}
+	trimmedTeamName := strings.TrimSpace(teamName)
+	if !strings.EqualFold(fundingScope, SubscriptionFundingScopeTeam) {
+		trimmedTeamName = ""
+	}
+	return &SubscriptionOrder{
+		UserId:          userId,
+		PlanId:          planId,
+		Money:           money,
+		Currency:        currency,
+		FundingScope:    fundingScope,
+		SeatLimit:       seatLimit,
+		WeeklyAmount:    weeklyAmount,
+		TeamName:        trimmedTeamName,
+		TeamId:          0,
+		TradeNo:         tradeNo,
+		PaymentMethod:   paymentMethod,
+		PaymentProvider: paymentProvider,
+		CreateTime:      common.GetTimestamp(),
+		Status:          common.TopUpStatusPending,
+	}
+}
+
+func GetUserSubscriptionOrders(userId int) ([]SubscriptionOrder, map[int]string, error) {
+	if userId <= 0 {
+		return []SubscriptionOrder{}, map[int]string{}, nil
+	}
+	var orders []SubscriptionOrder
+	if err := DB.Where("user_id = ?", userId).Order("id desc").Find(&orders).Error; err != nil {
+		return nil, nil, err
+	}
+	planIDs := make([]int, 0, len(orders))
+	seen := make(map[int]struct{}, len(orders))
+	for _, order := range orders {
+		if order.PlanId > 0 {
+			if _, ok := seen[order.PlanId]; !ok {
+				seen[order.PlanId] = struct{}{}
+				planIDs = append(planIDs, order.PlanId)
+			}
+		}
+	}
+	titles := make(map[int]string, len(planIDs))
+	if len(planIDs) > 0 {
+		var plans []struct {
+			Id    int
+			Title string
+		}
+		if err := DB.Model(&SubscriptionPlan{}).Select("id, title").Where("id IN ?", planIDs).Find(&plans).Error; err != nil {
+			return nil, nil, err
+		}
+		for _, p := range plans {
+			titles[p.Id] = p.Title
+		}
+	}
+	return orders, titles, nil
 }
 
 func (o *SubscriptionOrder) Insert() error {
@@ -266,10 +378,16 @@ func GetSubscriptionOrderByTradeNo(tradeNo string) *SubscriptionOrder {
 type UserSubscription struct {
 	Id     int `json:"id"`
 	UserId int `json:"user_id" gorm:"index;index:idx_user_sub_active,priority:1"`
+	TeamId int `json:"team_id" gorm:"type:int;not null;default:0;index"`
 	PlanId int `json:"plan_id" gorm:"index"`
 
 	AmountTotal int64 `json:"amount_total" gorm:"type:bigint;not null;default:0"`
 	AmountUsed  int64 `json:"amount_used" gorm:"type:bigint;not null;default:0"`
+	// Optional independent weekly budget. The total remains the subscription's
+	// monthly allowance; a weekly refresh must never refill that total.
+	WeeklyAmount  int64 `json:"weekly_amount" gorm:"type:bigint;not null;default:0"`
+	WeeklyUsed    int64 `json:"weekly_used" gorm:"type:bigint;not null;default:0"`
+	WeeklyResetAt int64 `json:"weekly_reset_at" gorm:"type:bigint;not null;default:0"`
 
 	StartTime int64  `json:"start_time" gorm:"bigint"`
 	EndTime   int64  `json:"end_time" gorm:"bigint;index;index:idx_user_sub_active,priority:3"`
@@ -454,6 +572,9 @@ func downgradeUserGroupForSubscriptionTx(tx *gorm.DB, sub *UserSubscription, now
 	if tx == nil || sub == nil {
 		return "", errors.New("invalid downgrade args")
 	}
+	if sub.TeamId > 0 {
+		return "", nil
+	}
 	downgradeGroup := strings.TrimSpace(sub.DowngradeGroup)
 	upgradeGroup := strings.TrimSpace(sub.UpgradeGroup)
 	// Nothing to do if neither an explicit downgrade target nor an upgrade snapshot exists.
@@ -466,7 +587,7 @@ func downgradeUserGroupForSubscriptionTx(tx *gorm.DB, sub *UserSubscription, now
 	}
 	// If another active upgraded subscription exists, keep the current group.
 	var activeSub UserSubscription
-	activeQuery := tx.Where("user_id = ? AND status = ? AND end_time > ? AND id <> ? AND upgrade_group <> ''",
+	activeQuery := tx.Where("user_id = ? AND team_id = 0 AND status = ? AND end_time > ? AND id <> ? AND upgrade_group <> ''",
 		sub.UserId, "active", now, sub.Id).
 		Order("end_time desc, id desc").
 		Limit(1).
@@ -495,6 +616,14 @@ func downgradeUserGroupForSubscriptionTx(tx *gorm.DB, sub *UserSubscription, now
 }
 
 func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *SubscriptionPlan, source string) (*UserSubscription, error) {
+	var weeklyAmount int64
+	if plan != nil {
+		weeklyAmount = plan.WeeklyAmount
+	}
+	return createUserSubscriptionWithOptionsTx(tx, userId, 0, plan, weeklyAmount, source)
+}
+
+func createUserSubscriptionWithOptionsTx(tx *gorm.DB, userId int, teamId int, plan *SubscriptionPlan, weeklyAmount int64, source string) (*UserSubscription, error) {
 	if tx == nil {
 		return nil, errors.New("tx is nil")
 	}
@@ -515,7 +644,7 @@ func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *Subscriptio
 			return nil, common.NewMessage("Purchase limit for this plan has been reached")
 		}
 	}
-	nowUnix := GetDBTimestamp()
+	nowUnix := getDBTimestampTx(tx)
 	now := time.Unix(nowUnix, 0)
 	endUnix, err := calcPlanEndTime(now, plan)
 	if err != nil {
@@ -529,7 +658,7 @@ func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *Subscriptio
 	}
 	upgradeGroup := strings.TrimSpace(plan.UpgradeGroup)
 	prevGroup := ""
-	if upgradeGroup != "" {
+	if teamId == 0 && upgradeGroup != "" {
 		currentGroup, err := getUserGroupByIdTx(tx, userId)
 		if err != nil {
 			return nil, err
@@ -546,11 +675,19 @@ func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *Subscriptio
 	if plan.AllowWalletOverflow != nil {
 		allowWalletOverflow = *plan.AllowWalletOverflow
 	}
+	weeklyResetAt := int64(0)
+	if weeklyAmount > 0 {
+		weeklyResetAt = now.Unix() + 7*86400
+	}
 	sub := &UserSubscription{
 		UserId:              userId,
+		TeamId:              teamId,
 		PlanId:              plan.Id,
 		AmountTotal:         plan.TotalAmount,
 		AmountUsed:          0,
+		WeeklyAmount:        max(int64(0), weeklyAmount),
+		WeeklyUsed:          0,
+		WeeklyResetAt:       weeklyResetAt,
 		StartTime:           now.Unix(),
 		EndTime:             endUnix,
 		Status:              "active",
@@ -568,6 +705,111 @@ func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *Subscriptio
 		return nil, err
 	}
 	return sub, nil
+}
+
+func resolvePurchasedTeamName(user *User, requested string) string {
+	name := strings.TrimSpace(requested)
+	if name == "" {
+		base := ""
+		if user != nil {
+			base = strings.TrimSpace(user.DisplayName)
+			if base == "" {
+				base = strings.TrimSpace(user.Username)
+			}
+		}
+		if base == "" && user != nil {
+			base = fmt.Sprintf("User %d", user.Id)
+		}
+		if base == "" {
+			base = "Workspace"
+		}
+		name = base + " Team"
+	}
+	if utf8.RuneCountInString(name) > 40 {
+		runes := []rune(name)
+		name = string(runes[:40])
+	}
+	return name
+}
+
+func fulfillTeamSubscriptionTx(tx *gorm.DB, user *User, plan *SubscriptionPlan, source string, requestedTeamName string, seatLimit int, weeklyAmount int64) (*WorkspaceTeam, *UserSubscription, string, error) {
+	if tx == nil || user == nil || user.Id <= 0 || plan == nil {
+		return nil, nil, "", errors.New("invalid team fulfillment parameters")
+	}
+	ownsTeam, err := userOwnsWorkspaceTeamTx(tx, user.Id)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if ownsTeam {
+		return nil, nil, "", ErrTeamAlreadyOwned
+	}
+	var revokedOldKey string
+	var prevMember WorkspaceMember
+	prevErr := lockForUpdate(tx).Where("user_id = ?", user.Id).First(&prevMember).Error
+	if prevErr != nil && !errors.Is(prevErr, gorm.ErrRecordNotFound) {
+		return nil, nil, "", prevErr
+	}
+	if prevErr == nil {
+		revokedOldKey, err = removeWorkspaceMemberTx(tx, &prevMember)
+		if err != nil {
+			return nil, nil, "", err
+		}
+	}
+	if seatLimit <= 0 {
+		seatLimit = plan.SeatLimit
+	}
+	if seatLimit <= 0 {
+		return nil, nil, "", common.NewMessage("Team plan seat limit must be greater than 0")
+	}
+	nowUnix := common.GetTimestamp()
+	teamName := resolvePurchasedTeamName(user, requestedTeamName)
+	team := &WorkspaceTeam{
+		OwnerUserID: user.Id,
+		Name:        teamName,
+		SeatLimit:   seatLimit,
+		CreatedAt:   nowUnix,
+	}
+	if err := tx.Create(team).Error; err != nil {
+		return nil, nil, "", err
+	}
+	key, err := common.GenerateKey()
+	if err != nil {
+		return nil, nil, "", err
+	}
+	ownerTeamToken := Token{
+		UserId:          user.Id,
+		WorkspaceUserID: user.Id,
+		Key:             key,
+		Name:            team.Name,
+		Status:          common.TokenStatusEnabled,
+		UnlimitedQuota:  true,
+		ExpiredTime:     -1,
+		CreatedTime:     nowUnix,
+		AccessedTime:    nowUnix,
+	}
+	if err := tx.Create(&ownerTeamToken).Error; err != nil {
+		return nil, nil, "", err
+	}
+	sub, err := createUserSubscriptionWithOptionsTx(tx, user.Id, team.ID, plan, weeklyAmount, source)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	ownerMember := WorkspaceMember{
+		UserID:           user.Id,
+		TeamID:           team.ID,
+		TokenID:          ownerTeamToken.Id,
+		Status:           common.UserStatusEnabled,
+		WeeklyQuotaLimit: -1,
+		WeeklyQuotaUsed:  0,
+		WeeklyResetAt:    sub.WeeklyResetAt,
+		CreatedAt:        nowUnix,
+	}
+	if err := tx.Select("UserID", "TeamID", "TokenID", "Status", "WeeklyQuotaLimit", "WeeklyQuotaUsed", "WeeklyResetAt", "CreatedAt").
+		Create(&ownerMember).Error; err != nil {
+		return nil, nil, "", err
+	}
+	team.SeatUsed = 1
+	return team, sub, revokedOldKey, nil
 }
 
 func refreshSubscriptionUserGroupCache(userId int, operation string) {
@@ -592,6 +834,7 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 	var logMoney float64
 	var logPaymentMethod string
 	var upgradeGroup string
+	var revokedOldKey string
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		var order SubscriptionOrder
 		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(&order).Error; err != nil {
@@ -600,31 +843,58 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 		if expectedPaymentProvider != "" && order.PaymentProvider != expectedPaymentProvider {
 			return ErrPaymentMethodMismatch
 		}
-		if order.Status == common.TopUpStatusSuccess {
+		if order.Status == common.TopUpStatusSuccess || (strings.EqualFold(strings.TrimSpace(order.FundingScope), SubscriptionFundingScopeTeam) && order.TeamId > 0) {
 			return nil
 		}
 		if order.Status != common.TopUpStatusPending {
 			return ErrSubscriptionOrderStatusInvalid
 		}
-		plan, err := GetSubscriptionPlanById(order.PlanId)
+		plan, err := getSubscriptionPlanByIdTx(tx, order.PlanId)
 		if err != nil {
 			return err
-		}
-		if !plan.Enabled {
-			// still allow completion for already purchased orders
 		}
 		// 锁定用户行：并发完成同一用户的不同订单（包括多实例部署下）时，
-		// 使 CreateUserSubscriptionFromPlanTx 的 MaxPurchasePerUser 检查按用户串行。
+		// 使购买次数检查与团队创建按用户串行。
 		var userRow User
-		if err := lockForUpdate(tx).Select("id").Where("id = ?", order.UserId).First(&userRow).Error; err != nil {
+		if err := lockForUpdate(tx).Select("id, username, display_name, status, quota").Where("id = ?", order.UserId).First(&userRow).Error; err != nil {
 			return err
 		}
-		subscription, err := CreateUserSubscriptionFromPlanTx(tx, order.UserId, plan, "order")
-		if err != nil {
-			return err
+		scope := strings.ToLower(strings.TrimSpace(order.FundingScope))
+		if scope == "" {
+			scope = plan.FundingScope
 		}
-		if subscription.PrevUserGroup != "" {
-			upgradeGroup = strings.TrimSpace(subscription.UpgradeGroup)
+		weeklyAmount := order.WeeklyAmount
+		if weeklyAmount <= 0 && plan.WeeklyAmount > 0 {
+			weeklyAmount = plan.WeeklyAmount
+		}
+		if strings.TrimSpace(order.Currency) == "" {
+			order.Currency = plan.Currency
+		}
+		var subscription *UserSubscription
+		if scope == SubscriptionFundingScopeTeam {
+			seatLimit := order.SeatLimit
+			if seatLimit <= 0 {
+				seatLimit = plan.SeatLimit
+			}
+			var team *WorkspaceTeam
+			team, subscription, revokedOldKey, err = fulfillTeamSubscriptionTx(tx, &userRow, plan, "order", order.TeamName, seatLimit, weeklyAmount)
+			if err != nil {
+				return err
+			}
+			order.FundingScope = SubscriptionFundingScopeTeam
+			order.SeatLimit = seatLimit
+			order.WeeklyAmount = weeklyAmount
+			order.TeamId = team.ID
+			order.TeamName = team.Name
+		} else {
+			order.FundingScope = SubscriptionFundingScopePersonal
+			subscription, err = createUserSubscriptionWithOptionsTx(tx, order.UserId, 0, plan, weeklyAmount, "order")
+			if err != nil {
+				return err
+			}
+			if subscription.PrevUserGroup != "" {
+				upgradeGroup = strings.TrimSpace(subscription.UpgradeGroup)
+			}
 		}
 		if err := upsertSubscriptionTopUpTx(tx, &order); err != nil {
 			return err
@@ -648,6 +918,9 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 	})
 	if err != nil {
 		return err
+	}
+	if revokedOldKey != "" {
+		_ = invalidateTokenCacheForMutation(revokedOldKey)
 	}
 	if upgradeGroup != "" && logUserId > 0 {
 		refreshSubscriptionUserGroupCache(logUserId, common.LogText("subscription payment completion"))
@@ -755,12 +1028,34 @@ func AdminBindSubscription(userId int, planId int, sourceNote string) (*common.M
 	return nil, nil
 }
 
-func calcSubscriptionBalanceQuota(priceAmount float64) (int, error) {
+func resolveCNYExchangeRate() float64 {
+	if rate := operation_setting.USDExchangeRate; rate > 0 && !math.IsNaN(rate) && !math.IsInf(rate, 0) {
+		return rate
+	}
+	if rate := operation_setting.Price; rate > 0 && !math.IsNaN(rate) && !math.IsInf(rate, 0) {
+		return rate
+	}
+	return 7
+}
+
+func calcSubscriptionBalanceQuota(priceAmount float64, currencies ...string) (int, error) {
 	if priceAmount <= 0 {
 		return 0, nil
 	}
 	if common.QuotaPerUnit <= 0 {
 		return 0, common.NewMessage("Quota unit is misconfigured")
+	}
+	currency := "USD"
+	if len(currencies) > 0 && strings.TrimSpace(currencies[0]) != "" {
+		currency = strings.ToUpper(strings.TrimSpace(currencies[0]))
+	}
+	if currency == "CNY" {
+		rate := decimal.NewFromFloat(resolveCNYExchangeRate())
+		quota := decimal.NewFromFloat(priceAmount).
+			Div(rate).
+			Mul(decimal.NewFromFloat(common.QuotaPerUnit)).
+			Ceil()
+		return common.WalletQuotaFromDecimalStrict(quota)
 	}
 	quota := decimal.NewFromFloat(priceAmount).
 		Mul(decimal.NewFromFloat(common.QuotaPerUnit)).
@@ -769,20 +1064,29 @@ func calcSubscriptionBalanceQuota(priceAmount float64) (int, error) {
 }
 
 // PurchaseSubscriptionWithBalance creates a subscription by deducting the user's wallet quota.
-func PurchaseSubscriptionWithBalance(userId int, planId int) error {
+func PurchaseSubscriptionWithBalance(userId int, planId int, teamNames ...string) error {
 	if userId <= 0 || planId <= 0 {
 		return errors.New("invalid userId or planId")
+	}
+	requestedTeamName := ""
+	if len(teamNames) > 0 {
+		requestedTeamName = strings.TrimSpace(teamNames[0])
+	}
+	if utf8.RuneCountInString(requestedTeamName) > 40 {
+		return common.NewMessage("Team name cannot exceed 40 characters")
 	}
 
 	var logPlanTitle string
 	var logMoney float64
 	var chargedQuota int
 	var upgradeGroup string
+	var revokedOldKey string
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		plan, err := getSubscriptionPlanByIdTx(tx, planId)
 		if err != nil {
 			return err
 		}
+		plan.NormalizeDefaults()
 		if !plan.Enabled {
 			return common.NewMessage("Subscription plan is not enabled")
 		}
@@ -793,7 +1097,7 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 			return common.NewMessage("This plan does not allow balance redemption")
 		}
 
-		requiredQuota, err := calcSubscriptionBalanceQuota(plan.PriceAmount)
+		requiredQuota, err := calcSubscriptionBalanceQuota(plan.PriceAmount, plan.Currency)
 		if err != nil {
 			return err
 		}
@@ -801,6 +1105,15 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		var user User
 		if err := lockForUpdate(tx).Where("id = ?", userId).First(&user).Error; err != nil {
 			return err
+		}
+		if plan.IsTeamScope() {
+			ownsTeam, ownErr := userOwnsWorkspaceTeamTx(tx, userId)
+			if ownErr != nil {
+				return ownErr
+			}
+			if ownsTeam {
+				return ErrTeamAlreadyOwned
+			}
 		}
 		if requiredQuota > 0 && user.Quota < requiredQuota {
 			return common.NewMessage("Insufficient balance")
@@ -812,25 +1125,32 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 			}
 		}
 
-		subscription, err := CreateUserSubscriptionFromPlanTx(tx, userId, plan, PaymentMethodBalance)
-		if err != nil {
-			return err
-		}
-
 		now := common.GetTimestamp()
 		tradeNo := fmt.Sprintf("SUBBALUSR%dNO%s%d", userId, common.GetRandomString(6), time.Now().UnixNano())
-		order := &SubscriptionOrder{
-			UserId:          userId,
-			PlanId:          plan.Id,
-			Money:           plan.PriceAmount,
-			TradeNo:         tradeNo,
-			PaymentMethod:   PaymentMethodBalance,
-			PaymentProvider: PaymentProviderBalance,
-			Status:          common.TopUpStatusSuccess,
-			CreateTime:      now,
-			CompleteTime:    now,
-			ProviderPayload: fmt.Sprintf("charged_quota=%d", requiredQuota),
+		order := NewSubscriptionOrderSnapshot(userId, plan, tradeNo, PaymentMethodBalance, PaymentProviderBalance, requestedTeamName)
+		order.Status = common.TopUpStatusSuccess
+		order.CreateTime = now
+		order.CompleteTime = now
+		order.ProviderPayload = fmt.Sprintf("charged_quota=%d", requiredQuota)
+
+		if plan.IsTeamScope() {
+			team, _, oldKey, fulfillErr := fulfillTeamSubscriptionTx(tx, &user, plan, PaymentMethodBalance, requestedTeamName, plan.SeatLimit, plan.WeeklyAmount)
+			if fulfillErr != nil {
+				return fulfillErr
+			}
+			revokedOldKey = oldKey
+			order.TeamId = team.ID
+			order.TeamName = team.Name
+		} else {
+			subscription, subErr := CreateUserSubscriptionFromPlanTx(tx, userId, plan, PaymentMethodBalance)
+			if subErr != nil {
+				return subErr
+			}
+			if subscription.PrevUserGroup != "" {
+				upgradeGroup = strings.TrimSpace(subscription.UpgradeGroup)
+			}
 		}
+
 		if err := tx.Create(order).Error; err != nil {
 			return err
 		}
@@ -838,13 +1158,13 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		logPlanTitle = plan.Title
 		logMoney = plan.PriceAmount
 		chargedQuota = requiredQuota
-		if subscription.PrevUserGroup != "" {
-			upgradeGroup = strings.TrimSpace(subscription.UpgradeGroup)
-		}
 		return nil
 	})
 	if err != nil {
 		return err
+	}
+	if revokedOldKey != "" {
+		_ = invalidateTokenCacheForMutation(revokedOldKey)
 	}
 
 	if chargedQuota > 0 {
@@ -863,14 +1183,14 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 	return nil
 }
 
-// GetAllActiveUserSubscriptions returns all active subscriptions for a user.
+// GetAllActiveUserSubscriptions returns all active personal subscriptions (team_id = 0) for a user.
 func GetAllActiveUserSubscriptions(userId int) ([]SubscriptionSummary, error) {
 	if userId <= 0 {
 		return nil, errors.New("invalid userId")
 	}
 	now := common.GetTimestamp()
 	var subs []UserSubscription
-	err := DB.Where("user_id = ? AND status = ? AND end_time > ?", userId, "active", now).
+	err := DB.Where("user_id = ? AND team_id = 0 AND status = ? AND end_time > ?", userId, "active", now).
 		Order("end_time desc, id desc").
 		Find(&subs).Error
 	if err != nil {
@@ -879,7 +1199,7 @@ func GetAllActiveUserSubscriptions(userId int) ([]SubscriptionSummary, error) {
 	return buildSubscriptionSummaries(subs), nil
 }
 
-// HasActiveUserSubscription returns whether the user has any active subscription.
+// HasActiveUserSubscription returns whether the user has any active personal subscription (team_id = 0).
 // This is a lightweight existence check to avoid heavy pre-consume transactions.
 func HasActiveUserSubscription(userId int) (bool, error) {
 	if userId <= 0 {
@@ -888,7 +1208,7 @@ func HasActiveUserSubscription(userId int) (bool, error) {
 	now := common.GetTimestamp()
 	var count int64
 	if err := DB.Model(&UserSubscription{}).
-		Where("user_id = ? AND status = ? AND end_time > ?", userId, "active", now).
+		Where("user_id = ? AND team_id = 0 AND status = ? AND end_time > ?", userId, "active", now).
 		Count(&count).Error; err != nil {
 		return false, err
 	}
@@ -896,8 +1216,8 @@ func HasActiveUserSubscription(userId int) (bool, error) {
 }
 
 // UserActiveSubscriptionsAllowWalletOverflow returns whether wallet balance may be used
-// after the user's subscription quota is exhausted. A single active subscription that
-// disallows wallet overflow (allow_wallet_overflow = false) blocks the fallback.
+// after the user's personal subscription quota is exhausted. A single active personal subscription
+// that disallows wallet overflow (allow_wallet_overflow = false) blocks the fallback.
 func UserActiveSubscriptionsAllowWalletOverflow(userId int) (bool, error) {
 	if userId <= 0 {
 		return false, errors.New("invalid userId")
@@ -905,12 +1225,27 @@ func UserActiveSubscriptionsAllowWalletOverflow(userId int) (bool, error) {
 	now := common.GetTimestamp()
 	var strictCount int64
 	if err := DB.Model(&UserSubscription{}).
-		Where("user_id = ? AND status = ? AND end_time > ? AND allow_wallet_overflow = ?",
+		Where("user_id = ? AND team_id = 0 AND status = ? AND end_time > ? AND allow_wallet_overflow = ?",
 			userId, "active", now, false).
 		Count(&strictCount).Error; err != nil {
 		return false, err
 	}
 	return strictCount == 0, nil
+}
+
+// GetAllPersonalUserSubscriptions returns all personal subscriptions (team_id = 0, active and expired) for a user.
+func GetAllPersonalUserSubscriptions(userId int) ([]SubscriptionSummary, error) {
+	if userId <= 0 {
+		return nil, errors.New("invalid userId")
+	}
+	var subs []UserSubscription
+	err := DB.Where("user_id = ? AND team_id = 0", userId).
+		Order("end_time desc, id desc").
+		Find(&subs).Error
+	if err != nil {
+		return nil, err
+	}
+	return buildSubscriptionSummaries(subs), nil
 }
 
 // GetAllUserSubscriptions returns all subscriptions (active and expired) for a user.
@@ -935,6 +1270,7 @@ func buildSubscriptionSummaries(subs []UserSubscription) []SubscriptionSummary {
 	result := make([]SubscriptionSummary, 0, len(subs))
 	for _, sub := range subs {
 		subCopy := sub
+		subCopy.RefreshWeeklyWindow(common.GetTimestamp())
 		result = append(result, SubscriptionSummary{
 			Subscription: &subCopy,
 		})
@@ -1192,9 +1528,9 @@ func ExpireDueSubscriptions(limit int) (int, error) {
 			}
 			expiredCount += int(res.RowsAffected)
 
-			// If there's an active upgraded subscription, keep current group.
+			// If there's an active upgraded personal subscription, keep current group.
 			var activeSub UserSubscription
-			activeQuery := tx.Where("user_id = ? AND status = ? AND end_time > ? AND upgrade_group <> ''",
+			activeQuery := tx.Where("user_id = ? AND team_id = 0 AND status = ? AND end_time > ? AND upgrade_group <> ''",
 				userId, "active", now).
 				Order("end_time desc, id desc").
 				Limit(1).
@@ -1203,10 +1539,10 @@ func ExpireDueSubscriptions(limit int) (int, error) {
 				return nil
 			}
 
-			// Find the most recently expired subscription that defines a group transition
+			// Find the most recently expired personal subscription that defines a group transition
 			// (an explicit downgrade target or an upgrade snapshot to revert).
 			var lastExpired UserSubscription
-			expiredQuery := tx.Where("user_id = ? AND status = ? AND (downgrade_group <> '' OR upgrade_group <> '')",
+			expiredQuery := tx.Where("user_id = ? AND team_id = 0 AND status = ? AND (downgrade_group <> '' OR upgrade_group <> '')",
 				userId, "expired").
 				Order("end_time desc, id desc").
 				Limit(1).
@@ -1255,14 +1591,18 @@ func ExpireDueSubscriptions(limit int) (int, error) {
 
 // SubscriptionPreConsumeRecord stores idempotent pre-consume operations per request.
 type SubscriptionPreConsumeRecord struct {
-	Id                 int    `json:"id"`
-	RequestId          string `json:"request_id" gorm:"type:varchar(64);uniqueIndex"`
-	UserId             int    `json:"user_id" gorm:"index"`
-	UserSubscriptionId int    `json:"user_subscription_id" gorm:"index"`
-	PreConsumed        int64  `json:"pre_consumed" gorm:"type:bigint;not null;default:0"`
-	Status             string `json:"status" gorm:"type:varchar(32);index"` // consumed/refunded
-	CreatedAt          int64  `json:"created_at" gorm:"bigint"`
-	UpdatedAt          int64  `json:"updated_at" gorm:"bigint;index"`
+	Id                  int    `json:"id"`
+	RequestId           string `json:"request_id" gorm:"type:varchar(64);uniqueIndex"`
+	UserId              int    `json:"user_id" gorm:"index"`
+	UserSubscriptionId  int    `json:"user_subscription_id" gorm:"index"`
+	TeamId              int    `json:"team_id" gorm:"type:int;not null;default:0;index"`
+	ActorUserId         int    `json:"actor_user_id" gorm:"type:int;not null;default:0;index"`
+	MemberWeeklyResetAt int64  `json:"member_weekly_reset_at" gorm:"type:bigint;not null;default:0"`
+	PreConsumed         int64  `json:"pre_consumed" gorm:"type:bigint;not null;default:0"`
+	WeeklyResetAt       int64  `json:"weekly_reset_at" gorm:"type:bigint;not null;default:0"`
+	Status              string `json:"status" gorm:"type:varchar(32);index"` // consumed/refunded
+	CreatedAt           int64  `json:"created_at" gorm:"bigint"`
+	UpdatedAt           int64  `json:"updated_at" gorm:"bigint;index"`
 }
 
 func (r *SubscriptionPreConsumeRecord) BeforeCreate(tx *gorm.DB) error {
@@ -1321,7 +1661,7 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 	if strings.TrimSpace(requestId) == "" {
 		return nil, errors.New("requestId is empty")
 	}
-	if amount <= 0 {
+	if amount <= 0 || amount > common.MaxWalletQuota {
 		return nil, errors.New("amount must be > 0")
 	}
 	now := GetDBTimestamp()
@@ -1352,13 +1692,13 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 
 		var subs []UserSubscription
 		if err := lockForUpdate(tx).
-			Where("user_id = ? AND status = ? AND end_time > ?", userId, "active", now).
+			Where("user_id = ? AND team_id = 0 AND status = ? AND end_time > ?", userId, "active", now).
 			Order("end_time asc, id asc").
 			Find(&subs).Error; err != nil {
-			return errors.New("no active subscription")
+			return err
 		}
 		if len(subs) == 0 {
-			return errors.New("no active subscription")
+			return fmt.Errorf("%w: no active subscription", ErrSubscriptionQuotaUnavailable)
 		}
 		for _, candidate := range subs {
 			sub := candidate
@@ -1370,6 +1710,10 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 				return err
 			}
 			usedBefore := sub.AmountUsed
+			sub.RefreshWeeklyWindow(now)
+			if sub.WeeklyAmount > 0 && sub.WeeklyAmount-sub.WeeklyUsed < amount {
+				continue
+			}
 			if sub.AmountTotal > 0 {
 				remain := sub.AmountTotal - usedBefore
 				if remain < amount {
@@ -1381,6 +1725,7 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 				UserId:             userId,
 				UserSubscriptionId: sub.Id,
 				PreConsumed:        amount,
+				WeeklyResetAt:      sub.WeeklyResetAt,
 				Status:             "consumed",
 			}
 			if err := tx.Create(record).Error; err != nil {
@@ -1399,6 +1744,9 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 				return err
 			}
 			sub.AmountUsed += amount
+			if sub.WeeklyAmount > 0 {
+				sub.WeeklyUsed += amount
+			}
 			if err := tx.Save(&sub).Error; err != nil {
 				return err
 			}
@@ -1409,12 +1757,219 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 			returnValue.AmountUsedAfter = sub.AmountUsed
 			return nil
 		}
-		return fmt.Errorf("subscription quota insufficient, need=%d", amount)
+		return fmt.Errorf("%w: subscription quota insufficient, need=%d", ErrSubscriptionQuotaUnavailable, amount)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return returnValue, nil
+}
+
+// PreConsumeTeamSubscription atomically pre-consumes from a team's active subscription
+// and the acting member's weekly limit. Database errors are returned unwrapped so
+// callers never fall back to personal billing on a database failure.
+func PreConsumeTeamSubscription(requestId string, teamId int, actorUserId int, amount int64) (*SubscriptionPreConsumeResult, error) {
+	if teamId <= 0 || actorUserId <= 0 {
+		return nil, fmt.Errorf("%w: invalid team or actor", ErrTeamSubscriptionUnavailable)
+	}
+	if strings.TrimSpace(requestId) == "" {
+		return nil, errors.New("requestId is empty")
+	}
+	if amount <= 0 || amount > common.MaxWalletQuota {
+		return nil, errors.New("amount must be > 0")
+	}
+	now := GetDBTimestamp()
+	returnValue := &SubscriptionPreConsumeResult{}
+
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		var existing SubscriptionPreConsumeRecord
+		query := tx.Where("request_id = ?", requestId).Limit(1).Find(&existing)
+		if query.Error != nil {
+			return query.Error
+		}
+		if query.RowsAffected > 0 {
+			if existing.Status == "refunded" {
+				return errors.New("subscription pre-consume already refunded")
+			}
+			var sub UserSubscription
+			if err := tx.Where("id = ?", existing.UserSubscriptionId).First(&sub).Error; err != nil {
+				return err
+			}
+			returnValue.UserSubscriptionId = sub.Id
+			returnValue.PreConsumed = existing.PreConsumed
+			returnValue.AmountTotal = sub.AmountTotal
+			returnValue.AmountUsedBefore = sub.AmountUsed
+			returnValue.AmountUsedAfter = sub.AmountUsed
+			return nil
+		}
+
+		var team WorkspaceTeam
+		if err := tx.Where("id = ?", teamId).First(&team).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return fmt.Errorf("%w: team not found", ErrTeamSubscriptionUnavailable)
+			}
+			return err
+		}
+
+		// Lock UserSubscription rows BEFORE WorkspaceMember to enforce the exact same
+		// global lock order (UserSubscription -> WorkspaceMember) used by settlement
+		// and refund transactions, preventing AB-BA deadlocks under concurrency.
+		var subs []UserSubscription
+		if err := lockForUpdate(tx).
+			Where("(team_id = ? OR (team_id = 0 AND user_id = ? AND source = ?)) AND status = ? AND end_time > ?",
+				team.ID, team.OwnerUserID, "workspace_admin", "active", now).
+			Order("team_id desc, end_time asc, id asc").
+			Find(&subs).Error; err != nil {
+			return err
+		}
+		if len(subs) == 0 {
+			return fmt.Errorf("%w: no active subscription", ErrTeamSubscriptionUnavailable)
+		}
+
+		var member WorkspaceMember
+		if err := lockForUpdate(tx).Where("team_id = ? AND user_id = ?", teamId, actorUserId).First(&member).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return fmt.Errorf("%w: member not found", ErrTeamSubscriptionUnavailable)
+			}
+			return err
+		}
+		if member.Status != common.UserStatusEnabled || member.WeeklyQuotaLimit == 0 {
+			return fmt.Errorf("%w: member team funding disabled", ErrTeamSubscriptionUnavailable)
+		}
+
+		for _, candidate := range subs {
+			sub := candidate
+			plan, err := getSubscriptionPlanByIdTx(tx, sub.PlanId)
+			if err != nil {
+				return err
+			}
+			if err := maybeResetUserSubscriptionWithPlanTx(tx, &sub, plan, now); err != nil {
+				return err
+			}
+			usedBefore := sub.AmountUsed
+			sub.RefreshWeeklyWindow(now)
+			if sub.WeeklyAmount > 0 && sub.WeeklyAmount-sub.WeeklyUsed < amount {
+				continue
+			}
+			if sub.AmountTotal > 0 && sub.AmountTotal-usedBefore < amount {
+				continue
+			}
+
+			memberCopy := member
+			memberCopy.RefreshWeeklyWindow(now, sub.WeeklyResetAt)
+			if memberCopy.WeeklyQuotaLimit > 0 && memberCopy.WeeklyQuotaLimit-memberCopy.WeeklyQuotaUsed < amount {
+				continue
+			}
+
+			record := &SubscriptionPreConsumeRecord{
+				RequestId:           requestId,
+				UserId:              sub.UserId,
+				UserSubscriptionId:  sub.Id,
+				TeamId:              team.ID,
+				ActorUserId:         actorUserId,
+				MemberWeeklyResetAt: memberCopy.WeeklyResetAt,
+				PreConsumed:         amount,
+				WeeklyResetAt:       sub.WeeklyResetAt,
+				Status:              "consumed",
+			}
+			if err := tx.Create(record).Error; err != nil {
+				var dup SubscriptionPreConsumeRecord
+				if err2 := tx.Where("request_id = ?", requestId).First(&dup).Error; err2 == nil {
+					if dup.Status == "refunded" {
+						return errors.New("subscription pre-consume already refunded")
+					}
+					returnValue.UserSubscriptionId = sub.Id
+					returnValue.PreConsumed = dup.PreConsumed
+					returnValue.AmountTotal = sub.AmountTotal
+					returnValue.AmountUsedBefore = sub.AmountUsed
+					returnValue.AmountUsedAfter = sub.AmountUsed
+					return nil
+				}
+				return err
+			}
+
+			sub.AmountUsed += amount
+			if sub.WeeklyAmount > 0 {
+				sub.WeeklyUsed += amount
+			}
+			if err := tx.Save(&sub).Error; err != nil {
+				return err
+			}
+
+			memberCopy.WeeklyQuotaUsed += amount
+			if err := tx.Model(&WorkspaceMember{}).
+				Where("team_id = ? AND user_id = ?", team.ID, actorUserId).
+				Updates(map[string]any{
+					"weekly_quota_used": memberCopy.WeeklyQuotaUsed,
+					"weekly_reset_at":   memberCopy.WeeklyResetAt,
+				}).Error; err != nil {
+				return err
+			}
+
+			returnValue.UserSubscriptionId = sub.Id
+			returnValue.PreConsumed = amount
+			returnValue.AmountTotal = sub.AmountTotal
+			returnValue.AmountUsedBefore = usedBefore
+			returnValue.AmountUsedAfter = sub.AmountUsed
+			return nil
+		}
+		return fmt.Errorf("%w: subscription quota insufficient, need=%d", ErrTeamSubscriptionUnavailable, amount)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return returnValue, nil
+}
+
+// CanTeamMemberUseFreeModel checks without mutating quota or creating pre-consume
+// rows whether a team member is currently eligible to execute a zero-price model
+// under the team's active subscription tier. Database errors are returned unwrapped.
+func CanTeamMemberUseFreeModel(teamId int, actorUserId int) (bool, error) {
+	if teamId <= 0 || actorUserId <= 0 {
+		return false, nil
+	}
+	now := GetDBTimestamp()
+	var team WorkspaceTeam
+	if err := DB.Where("id = ?", teamId).First(&team).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	var member WorkspaceMember
+	if err := DB.Where("team_id = ? AND user_id = ?", teamId, actorUserId).First(&member).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	if member.Status != common.UserStatusEnabled || member.WeeklyQuotaLimit == 0 {
+		return false, nil
+	}
+	var subs []UserSubscription
+	if err := DB.Where("(team_id = ? OR (team_id = 0 AND user_id = ? AND source = ?)) AND status = ? AND end_time > ?",
+		team.ID, team.OwnerUserID, "workspace_admin", "active", now).
+		Order("team_id desc, end_time asc, id asc").
+		Find(&subs).Error; err != nil {
+		return false, err
+	}
+	for _, candidate := range subs {
+		sub := candidate
+		sub.RefreshWeeklyWindow(now)
+		if sub.WeeklyAmount > 0 && sub.WeeklyAmount-sub.WeeklyUsed <= 0 {
+			continue
+		}
+		if sub.AmountTotal > 0 && sub.AmountTotal-sub.AmountUsed <= 0 {
+			continue
+		}
+		memberCopy := member
+		memberCopy.RefreshWeeklyWindow(now, sub.WeeklyResetAt)
+		if memberCopy.WeeklyQuotaLimit > 0 && memberCopy.WeeklyQuotaLimit-memberCopy.WeeklyQuotaUsed <= 0 {
+			continue
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 // RefundSubscriptionPreConsume is idempotent and refunds pre-consumed subscription quota by requestId.
@@ -1435,7 +1990,7 @@ func RefundSubscriptionPreConsume(requestId string) error {
 			record.Status = "refunded"
 			return tx.Save(&record).Error
 		}
-		if err := PostConsumeUserSubscriptionDelta(record.UserSubscriptionId, -record.PreConsumed); err != nil {
+		if err := postConsumeSubscriptionDeltaTx(tx, record.UserSubscriptionId, -record.PreConsumed, record.WeeklyResetAt, true, &record); err != nil {
 			return err
 		}
 		record.Status = "refunded"
@@ -1526,7 +2081,15 @@ func GetSubscriptionPlanInfoByUserSubscriptionId(userSubscriptionId int) (*Subsc
 }
 
 // Update subscription used amount by delta (positive consume more, negative refund).
-func PostConsumeUserSubscriptionDelta(userSubscriptionId int, delta int64) error {
+func PostConsumeUserSubscriptionDelta(userSubscriptionId int, delta int64, requestIds ...string) error {
+	return adjustSubscriptionQuota(userSubscriptionId, delta, false, requestIds...)
+}
+
+func ReserveUserSubscriptionDelta(userSubscriptionId int, delta int64, requestID string) error {
+	return adjustSubscriptionQuota(userSubscriptionId, delta, true, requestID)
+}
+
+func adjustSubscriptionQuota(userSubscriptionId int, delta int64, reserve bool, requestIds ...string) error {
 	if userSubscriptionId <= 0 {
 		return errors.New("invalid userSubscriptionId")
 	}
@@ -1534,19 +2097,109 @@ func PostConsumeUserSubscriptionDelta(userSubscriptionId int, delta int64) error
 		return nil
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
-		var sub UserSubscription
-		if err := lockForUpdate(tx).
-			Where("id = ?", userSubscriptionId).
-			First(&sub).Error; err != nil {
-			return err
+		var record SubscriptionPreConsumeRecord
+		hasRequest := len(requestIds) > 0 && requestIds[0] != ""
+		if hasRequest {
+			if err := tx.Where("request_id = ? AND user_subscription_id = ?", requestIds[0], userSubscriptionId).First(&record).Error; err != nil {
+				if !errors.Is(err, gorm.ErrRecordNotFound) {
+					return err
+				}
+				hasRequest = false
+			}
 		}
-		newUsed := max(sub.AmountUsed+delta, 0)
-		if sub.AmountTotal > 0 && newUsed > sub.AmountTotal {
-			return fmt.Errorf("subscription used exceeds total, used=%d total=%d", newUsed, sub.AmountTotal)
+		var recordPtr *SubscriptionPreConsumeRecord
+		if hasRequest {
+			recordPtr = &record
 		}
-		sub.AmountUsed = newUsed
-		return tx.Save(&sub).Error
+		return postConsumeSubscriptionDeltaTx(tx, userSubscriptionId, delta, record.WeeklyResetAt, hasRequest, recordPtr, reserve)
 	})
+}
+
+func adjustTeamMemberWeeklyUsedTx(tx *gorm.DB, record *SubscriptionPreConsumeRecord, teamSubResetAt int64, delta int64, reserve bool, now int64) error {
+	if tx == nil || record == nil || record.TeamId <= 0 || record.ActorUserId <= 0 || delta == 0 {
+		return nil
+	}
+	var member WorkspaceMember
+	if err := lockForUpdate(tx).
+		Where("team_id = ? AND user_id = ?", record.TeamId, record.ActorUserId).
+		First(&member).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if reserve && delta > 0 {
+				return errors.New("subscription quota insufficient: member removed from team")
+			}
+			return nil
+		}
+		return err
+	}
+	member.RefreshWeeklyWindow(now, teamSubResetAt)
+	if reserve && delta > 0 {
+		if member.Status != common.UserStatusEnabled || member.WeeklyQuotaLimit == 0 {
+			return errors.New("subscription quota insufficient: member team funding disabled")
+		}
+		if member.WeeklyQuotaLimit > 0 && (record.MemberWeeklyResetAt != member.WeeklyResetAt || member.WeeklyQuotaLimit-member.WeeklyQuotaUsed < delta) {
+			return errors.New("subscription quota insufficient: member weekly allowance exhausted")
+		}
+	}
+	if record.MemberWeeklyResetAt == 0 || record.MemberWeeklyResetAt == member.WeeklyResetAt {
+		member.WeeklyQuotaUsed = max(int64(0), member.WeeklyQuotaUsed+delta)
+	}
+	return tx.Model(&WorkspaceMember{}).
+		Where("team_id = ? AND user_id = ?", record.TeamId, record.ActorUserId).
+		Updates(map[string]any{
+			"weekly_quota_used": member.WeeklyQuotaUsed,
+			"weekly_reset_at":   member.WeeklyResetAt,
+		}).Error
+}
+
+// RefreshWeeklyWindow is also applied to read snapshots so a quiet account
+// shows the refreshed balance without waiting for its next API request.
+func (s *UserSubscription) RefreshWeeklyWindow(now int64) {
+	if s.WeeklyAmount <= 0 {
+		return
+	}
+	const week = int64(7 * 24 * 3600)
+	if s.WeeklyResetAt == 0 {
+		s.WeeklyResetAt = s.StartTime + week
+	}
+	if now >= s.WeeklyResetAt {
+		s.WeeklyResetAt += ((now-s.WeeklyResetAt)/week + 1) * week
+		s.WeeklyUsed = 0
+	}
+}
+
+func postConsumeSubscriptionDeltaTx(tx *gorm.DB, id int, delta, requestWeek int64, hasRequest bool, record *SubscriptionPreConsumeRecord, reserveOptions ...bool) error {
+	var sub UserSubscription
+	if err := lockForUpdate(tx).First(&sub, id).Error; err != nil {
+		return err
+	}
+	if delta > common.MaxWalletQuota || delta < -common.MaxWalletQuota {
+		return errors.New("subscription adjustment out of range")
+	}
+	newUsed := max(sub.AmountUsed+delta, 0)
+	reserve := len(reserveOptions) > 0 && reserveOptions[0]
+	now := getDBTimestampTx(tx)
+	sub.RefreshWeeklyWindow(now)
+	if reserve && delta > 0 && ((sub.AmountTotal > 0 && newUsed > sub.AmountTotal) || (sub.WeeklyAmount > 0 && (requestWeek != sub.WeeklyResetAt || sub.WeeklyAmount-sub.WeeklyUsed < delta))) {
+		return errors.New("subscription quota insufficient: month or week allowance exhausted")
+	}
+	if sub.WeeklyAmount == 0 && sub.AmountTotal > 0 && newUsed > sub.AmountTotal {
+		return fmt.Errorf("subscription used exceeds total, used=%d total=%d", newUsed, sub.AmountTotal)
+	}
+	if err := adjustTeamMemberWeeklyUsedTx(tx, record, sub.WeeklyResetAt, delta, reserve, now); err != nil {
+		return err
+	}
+	// Completed in-flight work must be recorded, even when actual output exceeds
+	// the estimate. Subsequent reservations then fail instead of losing the charge.
+	sub.AmountUsed = newUsed
+	if sub.WeeklyAmount > 0 {
+		if !hasRequest {
+			return errors.New("weekly subscription settlement requires request identity")
+		}
+		if requestWeek == sub.WeeklyResetAt {
+			sub.WeeklyUsed = max(sub.WeeklyUsed+delta, 0)
+		}
+	}
+	return tx.Save(&sub).Error
 }
 
 // SettleUserSubscriptionDelta applies a post-request settlement delta and
@@ -1555,7 +2208,7 @@ func PostConsumeUserSubscriptionDelta(userSubscriptionId int, delta int64) error
 // a positive delta that exceeds the remaining allowance fills the subscription
 // to AmountTotal and logs the uncovered part so subsequent requests do not keep
 // passing small pre-consumes on an unexhausted plan.
-func SettleUserSubscriptionDelta(userSubscriptionId int, delta int64) (applied int64, err error) {
+func SettleUserSubscriptionDelta(userSubscriptionId int, delta int64, requestIDs ...string) (applied int64, err error) {
 	if userSubscriptionId <= 0 {
 		return 0, errors.New("invalid userSubscriptionId")
 	}
@@ -1569,17 +2222,56 @@ func SettleUserSubscriptionDelta(userSubscriptionId int, delta int64) (applied i
 			First(&sub).Error; err != nil {
 			return err
 		}
-		charge := delta
-		if charge > 0 {
+		if delta > common.MaxWalletQuota || delta < -common.MaxWalletQuota {
+			// Keep the upstream unlimited-plan saturation behavior, while rejecting
+			// deltas outside the service's normal quota range.
+			if delta != math.MaxInt64 {
+				return errors.New("subscription adjustment out of range")
+			}
+		}
+		now := getDBTimestampTx(tx)
+		sub.RefreshWeeklyWindow(now)
+		requestWeek := int64(0)
+		var recordPtr *SubscriptionPreConsumeRecord
+		hasRequest := len(requestIDs) > 0 && strings.TrimSpace(requestIDs[0]) != ""
+		if hasRequest {
+			var record SubscriptionPreConsumeRecord
+			if err := tx.Where("request_id = ? AND user_subscription_id = ?", requestIDs[0], userSubscriptionId).First(&record).Error; err != nil {
+				if !errors.Is(err, gorm.ErrRecordNotFound) {
+					return err
+				}
+				hasRequest = false
+			} else {
+				requestWeek = record.WeeklyResetAt
+				recordPtr = &record
+			}
+		}
+		if sub.WeeklyAmount > 0 && !hasRequest {
+			return errors.New("weekly subscription settlement requires request identity")
+		}
+		currentUsed := max(sub.AmountUsed, 0)
+		newUsed := currentUsed
+		if delta > 0 {
 			limit := int64(math.MaxInt64)
 			if sub.AmountTotal > 0 {
 				limit = sub.AmountTotal
 			}
-			charge = min(charge, max(limit-max(sub.AmountUsed, 0), 0))
+			newUsed += min(delta, max(limit-currentUsed, 0))
+		} else if delta < 0 {
+			if delta < -currentUsed {
+				newUsed = 0
+			} else {
+				newUsed = currentUsed + delta
+			}
 		}
-		newUsed := max(sub.AmountUsed+charge, 0)
-		applied = newUsed - sub.AmountUsed
+		applied = newUsed - currentUsed
 		sub.AmountUsed = newUsed
+		if sub.WeeklyAmount > 0 && requestWeek == sub.WeeklyResetAt {
+			sub.WeeklyUsed = max(sub.WeeklyUsed+applied, 0)
+		}
+		if err := adjustTeamMemberWeeklyUsedTx(tx, recordPtr, sub.WeeklyResetAt, applied, false, now); err != nil {
+			return err
+		}
 		return tx.Save(&sub).Error
 	})
 	if err != nil {

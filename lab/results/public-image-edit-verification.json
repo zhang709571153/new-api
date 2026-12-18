@@ -1,0 +1,22 @@
+{
+  "checks": {
+    "codex_exit_zero": true,
+    "single_successful_edit": true,
+    "same_generated_image_used": true,
+    "one_new_png": true,
+    "one_personal_image_bill": true,
+    "wallet_matches_usage": true
+  },
+  "all_passed": true,
+  "base_url": "https://api.realyu.fun",
+  "same_personal_key": true,
+  "proxy_environment": false,
+  "seconds": 114.66,
+  "image_charge": 79312,
+  "quota_including_codex": 113105,
+  "image": {
+    "file": "C:\\srv\\realyu-newapi-releases\\20260924-rc40-f27fcf2a\\lab\\results\\cyberpunk-bbq-edit.png",
+    "bytes": 2557181,
+    "sha256": "7d2f929faca919ba94af4a8e68ad6754868861c990fd1f15865290e435767ca0"
+  }
+}

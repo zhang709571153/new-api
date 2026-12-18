@@ -75,6 +75,7 @@ function getGroupLabel(params: {
   if (params.labelOverride) return params.labelOverride
   if (params.isEmptyGroup) return params.t('User Group')
   if (params.isAutoGroup) return params.t('Auto')
+  if (params.groupName === 'default') return params.t('Default Group')
   return params.groupName ?? ''
 }
 

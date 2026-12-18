@@ -1,0 +1,15 @@
+{
+  "frontend_tests": {
+    "files": 11,
+    "passed": 144,
+    "log": ".lab/rmb-tests-final.log"
+  },
+  "typecheck": "passed",
+  "changed_ts_tsx_lint": "passed",
+  "go_topup_tests": "passed",
+  "frontend_build": "passed",
+  "go_build": "passed",
+  "binary_sha256": "4bf139ce28335282e9b3e0327cedeb0d9cf1c0c67afda9af6e595ca330185dc2",
+  "known_unrelated_failure": "Expanded suite auth-query-lifecycle expects MyUsage API fetch, but existing page only redirects; current change does not touch that route.",
+  "regression_first": "CNY forms/detail tests and chart-unit tests failed before fixes and passed afterward."
+}

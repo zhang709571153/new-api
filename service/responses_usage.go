@@ -23,10 +23,29 @@ type ResponsesUsageAccumulator struct {
 	imageCommitted bool
 	started        bool
 	finished       bool
+	finalUsage     bool
 }
 
 func NewResponsesUsageAccumulator(info *relaycommon.RelayInfo) *ResponsesUsageAccumulator {
 	return &ResponsesUsageAccumulator{info: info, usage: &dto.Usage{}}
+}
+
+// isNonBillableResponsesStatus reports terminal response statuses that must not
+// be treated as final usage for missing-usage estimation.
+func isNonBillableResponsesStatus(status []byte) bool {
+	if len(status) == 0 {
+		return false
+	}
+	var s string
+	if err := common.Unmarshal(status, &s); err != nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "failed", "cancelled", "canceled", "incomplete":
+		return true
+	default:
+		return false
+	}
 }
 
 // Observe feeds one decoded stream event. raw is the same event's wire bytes;
@@ -37,12 +56,18 @@ func (a *ResponsesUsageAccumulator) Observe(event *dto.ResponsesStreamResponse, 
 	}
 	if event.Response != nil {
 		a.info.ObserveResponseModel(event.Response.Model)
+		if event.Response.ServiceTier != nil {
+			a.info.ResponseServiceTier = event.Response.ServiceTier
+		}
 	}
 	a.started = true
 	ObserveResponsesOutcome(a.info, event)
 	switch event.Type {
 	case "response.completed", "response.done", "response.failed", "response.incomplete", "response.cancelled", "response.canceled":
 		if event.Response != nil {
+			if event.Response.Usage != nil && (event.Type == "response.completed" || event.Type == "response.done") && !isNonBillableResponsesStatus(event.Response.Status) {
+				a.finalUsage = true
+			}
 			ApplyResponsesUsage(a.usage, event.Response.Usage)
 			if a.outputText.Len() == 0 {
 				// Some upstreams carry the output only on the terminal event.
@@ -96,21 +121,32 @@ func (a *ResponsesUsageAccumulator) Finish() *dto.Usage {
 		a.imageCounter.Commit(a.info)
 		a.imageCommitted = true
 	}
-	if a.usage.CompletionTokens == 0 {
+	estimated := false
+	if !a.finalUsage && a.usage.CompletionTokens == 0 {
 		if output := a.outputText.String(); output != "" {
 			a.usage.CompletionTokens = tokenkit.Count(a.info.GetUpstreamModelName(), output)
+			estimated = a.usage.CompletionTokens > 0
 		}
 	}
 	// Upstream bills the prompt as soon as it starts generating, so a stream
 	// that produced any event but no usage still owes its input tokens unless
 	// upstream reported an explicit failure.
 	billsPrompt := a.usage.CompletionTokens != 0 || (a.started && !a.info.StreamStatus.ResponseFailed())
-	if a.usage.PromptTokens == 0 && billsPrompt {
+	if !a.finalUsage && a.usage.PromptTokens == 0 && billsPrompt {
 		a.usage.PromptTokens = a.info.GetEstimatePromptTokens()
+		estimated = estimated || a.usage.PromptTokens > 0
 	}
 	a.usage.TotalTokens = a.usage.PromptTokens + a.usage.CompletionTokens
 	if a.usage.BillingUsage != nil {
 		a.usage.BillingUsage = dto.CloneBillingUsageWithEstimatedCompletion(a.usage.BillingUsage, a.usage.CompletionTokens)
+	}
+	if estimated {
+		// A disconnected stream's local estimate must never be labelled as
+		// authoritative upstream usage in the billing audit trail.
+		a.usage.BillingUsage = dto.NewOpenAIResponsesBillingUsage(a.usage)
+		if a.usage.BillingUsage != nil {
+			a.usage.BillingUsage.Estimated = true
+		}
 	}
 	return a.usage
 }

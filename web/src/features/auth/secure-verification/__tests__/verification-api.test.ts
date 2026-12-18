@@ -43,6 +43,29 @@ import type { SecurityProof } from '../types'
 const originalAdapter = api.defaults.adapter
 const originalLocation = window.location.href
 
+it('accepts a freshly issued proof when the browser clock is ahead of the server', async () => {
+  const proof: SecurityProof = {
+    proof_token: 'fresh-server-proof',
+    scope: 'access_token.generate',
+    method: 'password',
+    expires_at: Math.floor(Date.now() / 1000) - 120,
+  }
+  vi.spyOn(api, 'post').mockResolvedValue({
+    data: { success: true, data: proof },
+  })
+  await expect(
+    verify(
+      { method: 'password', password: 'test-password' },
+      {
+        scope: 'access_token.generate',
+        context: { scopes: ['team:read'], expires_at: 0 },
+      },
+      false,
+      new AbortController().signal
+    )
+  ).resolves.toEqual(proof)
+})
+
 it('allows a security key when the browser has WebAuthn but no platform authenticator', async () => {
   vi.stubGlobal(
     'PublicKeyCredential',

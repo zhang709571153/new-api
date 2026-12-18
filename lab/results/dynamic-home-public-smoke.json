@@ -1,0 +1,66 @@
+{
+  "checks": {
+    "homepage_http_200": true,
+    "expected_release_version": true,
+    "registration_enabled": true,
+    "usd_display": true,
+    "published_setup.ps1": true,
+    "published_setup.sh": true,
+    "published_setup.py": true,
+    "published_realyu_images.py": true,
+    "published_models.json": true,
+    "published_windows-client.json": true,
+    "published_realyu-client.exe": true,
+    "admin_login": true,
+    "refresh_cookie_secure": true,
+    "workspace_usd": true,
+    "supplier_team_access": true,
+    "key_no_store": true,
+    "foreign_origin_rejected": true,
+    "public_refresh_works": true,
+    "public_logout_works": true,
+    "key_persists_after_logout_login": true
+  },
+  "all_passed": true,
+  "failure": null,
+  "downloads": {
+    "setup.ps1": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "f5c2ee86ee0ed1f0c2f48b7980422a124ee92a6271e48c0fc734cd51bc1c2027"
+    },
+    "setup.sh": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "7b3e4c62d881814bfd7b75ea33a36aea3c7ea47f05b60ddea9189fb6d5fc86e4"
+    },
+    "setup.py": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "54b0a05ec716527a19f7a87656238b01791a5a437b5dc5800621b055d6a8c71f"
+    },
+    "realyu_images.py": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "5bd0fc8d39c15f692be9f48793c265a5857013775fa445da4e71ec7a8d498491"
+    },
+    "models.json": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "d0f0876c538e515f5a709de486f58e3e5a019eb6554e0bc82fe49d025d865b78"
+    },
+    "windows-client.json": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "4cb6e3ff89e53c6708a6ccb8a282a83bc1b7c511c38c74cf3233c16036c49a84"
+    },
+    "realyu-client.exe": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "cdb7a539b3199d5636dca0280ae45905d95053491942a229ffd01143259bc7c0"
+    }
+  },
+  "base_url": "https://api.realyu.fun",
+  "client_proxy": false,
+  "paid_model_calls": 0
+}

@@ -1,0 +1,54 @@
+{
+  "checks": {
+    "homepage_http_200": true,
+    "expected_release_version": true,
+    "registration_enabled": true,
+    "usd_display": true,
+    "published_setup.ps1": true,
+    "published_setup.sh": true,
+    "published_setup.py": true,
+    "published_realyu_images.py": true,
+    "published_models.json": true,
+    "admin_login": true,
+    "refresh_cookie_secure": true,
+    "workspace_personal_usd": true,
+    "supplier_team_access": true,
+    "key_no_store": true,
+    "foreign_origin_rejected": true,
+    "public_refresh_works": true,
+    "public_logout_works": true,
+    "key_persists_after_logout_login": true
+  },
+  "all_passed": true,
+  "failure": null,
+  "downloads": {
+    "setup.ps1": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "68c8277a5e8ae02c9e75fb00c6f35476400cf8e75eed7d43a4650eb4fd010350"
+    },
+    "setup.sh": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "7b3e4c62d881814bfd7b75ea33a36aea3c7ea47f05b60ddea9189fb6d5fc86e4"
+    },
+    "setup.py": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "92bb8cf86fdfc6577b91f32b6bffb0f8aeb201dc66d3c8858432f3bc8ad07f0e"
+    },
+    "realyu_images.py": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "5bd0fc8d39c15f692be9f48793c265a5857013775fa445da4e71ec7a8d498491"
+    },
+    "models.json": {
+      "status": 200,
+      "matches_source": true,
+      "sha256": "d0f0876c538e515f5a709de486f58e3e5a019eb6554e0bc82fe49d025d865b78"
+    }
+  },
+  "base_url": "https://api.realyu.fun",
+  "client_proxy": false,
+  "paid_model_calls": 0
+}

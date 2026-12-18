@@ -1,0 +1,41 @@
+{
+  "models": {
+    "gpt-6-sol": {
+      "http_status": 200,
+      "completed": true,
+      "seconds": 4.5
+    },
+    "gpt-6-astra": {
+      "http_status": 200,
+      "completed": true,
+      "seconds": 3.813
+    }
+  },
+  "all_passed": true,
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "max_real_requests": 2,
+  "client_proxy": false,
+  "checks": {
+    "two_model_bills": true,
+    "ledger_reconciles": true,
+    "bounded_spend": true,
+    "requested_models_billed": true,
+    "configured_multipliers_applied": true
+  },
+  "charged_usd": 0.000396,
+  "ratios": {
+    "gpt-6-sol": 3,
+    "gpt-6-astra": 6
+  },
+  "log_ids": [
+    64,
+    65
+  ],
+  "channels": [
+    2,
+    2
+  ]
+}

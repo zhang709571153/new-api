@@ -1,0 +1,622 @@
+{
+  "checks": {},
+  "requests": [
+    {
+      "model": "gpt-6-astra",
+      "compact": false,
+      "status": 200,
+      "seconds": 6.44,
+      "completed": true,
+      "actual_model": "gpt-6-astra",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_0a26991f940e1157016ab4d3fe5ab487d0bb7824a29ceff6e4": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_0a26991f940e1157016ab4d3ff2dfc87d0800ae332b003ae35": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-6-sol",
+      "compact": false,
+      "status": 200,
+      "seconds": 3.09,
+      "completed": true,
+      "actual_model": "gpt-6-sol",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_0150fbf51c902356016ab4d4013fb887d0867f6c2e7665af5e": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_0150fbf51c902356016ab4d402548887d0b9af14ddf4e3b81c": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-6-luna",
+      "compact": false,
+      "status": 200,
+      "seconds": 2.45,
+      "completed": true,
+      "actual_model": "gpt-6-luna",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_0795474e7dde8a95016ab4d404011887d082b18a79239bf50c": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_0795474e7dde8a95016ab4d404d1f487d0a6463d9c63b438c9": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-5.6-sol",
+      "compact": false,
+      "status": 200,
+      "seconds": 2.41,
+      "completed": true,
+      "actual_model": "gpt-5.6-sol",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_0163079985c12206016ab4d4066b1487d0afa9866f318f3203": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_0163079985c12206016ab4d40735f487d0bb0a37659a72361d": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-5.6-terra",
+      "compact": false,
+      "status": 200,
+      "seconds": 2.48,
+      "completed": true,
+      "actual_model": "gpt-5.6-terra",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_048d0ffb3d09e111016ab4d4090d5487d089bab3e757c6687c": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_048d0ffb3d09e111016ab4d409ca4c87d09753ed77d1053a66": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-5.6-luna",
+      "compact": false,
+      "status": 200,
+      "seconds": 2.97,
+      "completed": true,
+      "actual_model": "gpt-5.6-luna",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_072cdd96282cb311016ab4d40be94887d0a6ee1ba4d5bedff2": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_072cdd96282cb311016ab4d40c970087d083d7b828c15ed8c6": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-5.5",
+      "compact": false,
+      "status": 200,
+      "seconds": 4.09,
+      "completed": true,
+      "actual_model": "gpt-5.5",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_0e3f57f648fa9e95016ab4d40f2f3887d0be97156c0b14dfcc": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_0e3f57f648fa9e95016ab4d410a23c87d08f4c5578ed68ea1f": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-6-luna",
+      "compact": true,
+      "status": 404,
+      "seconds": 1.23,
+      "completed": false,
+      "usage": {},
+      "error_type": "bad_response_status_code"
+    },
+    {
+      "model": "gpt-6-luna",
+      "compact": false,
+      "status": 200,
+      "seconds": 2.31,
+      "completed": true,
+      "actual_model": "gpt-6-luna",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_0e086abad7d2f3a9016ab4d413a9bc87d09804b212d6548982": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_0e086abad7d2f3a9016ab4d414711c87d09021f65eacc02e8f": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-6-luna",
+      "compact": false,
+      "status": 200,
+      "seconds": 2.56,
+      "completed": true,
+      "actual_model": "gpt-6-luna",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_0b0ce6810108e67f016ab4d414067887d090f6ce813f5c76a0": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_0b0ce6810108e67f016ab4d414a69487d0af6efa4665415a22": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    },
+    {
+      "model": "gpt-6-luna",
+      "compact": false,
+      "status": 200,
+      "seconds": 2.58,
+      "completed": true,
+      "actual_model": "gpt-6-luna",
+      "usage": {
+        "attribution": {
+          "items": {
+            "msg_0afffb15ba56294a016ab4d413d27487d0afb18f15f042b24a": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 8,
+                  "output_tokens": 0
+                }
+              ],
+              "input_tokens": 8,
+              "output_tokens": 0
+            },
+            "msg_0afffb15ba56294a016ab4d4149a1c87d08fa22ae9da05d271": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "content": [
+                {
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "input_tokens": 2,
+                  "output_tokens": 5
+                }
+              ],
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 7,
+              "output_tokens": 0
+            }
+          }
+        },
+        "input_tokens": 17,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 22
+      }
+    }
+  ],
+  "cleanup": {
+    "owner": true,
+    "member": true
+  },
+  "max_requests": 11,
+  "all_passed": false,
+  "failure": "TypeError",
+  "http_status": null
+}

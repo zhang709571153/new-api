@@ -53,6 +53,7 @@ import {
 } from '@/stores/system-config-store'
 
 import type { User } from '../../types'
+import { UserQuotaDialog } from '../user-quota-dialog'
 import { useUsersColumns } from '../users-columns'
 import { UsersProvider } from '../users-provider'
 import { UsersTable } from '../users-table'
@@ -441,4 +442,41 @@ it('labels raw quota mode as tokens without introducing a currency symbol', () =
   expect(
     within(screen.getAllByRole('cell')[0]).getByText('200')
   ).toBeInTheDocument()
+})
+
+it('adds exactly the entered CNY balance while sending rounded internal quota units', async () => {
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...DEFAULT_CURRENCY_CONFIG,
+      quotaDisplayType: 'CNY',
+      usdExchangeRate: 7,
+    },
+  })
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: true } })
+  const onSuccess = vi.fn()
+  render(
+    <I18nextProvider i18n={i18n}>
+      <UserQuotaDialog
+        open
+        onOpenChange={() => undefined}
+        userId={3}
+        currentQuota={500000}
+        onSuccess={onSuccess}
+      />
+    </I18nextProvider>
+  )
+  await userEvent.type(screen.getByRole('spinbutton'), '70.01')
+  expect(screen.getByText(/Current quota:/)).toHaveTextContent(
+    '¥7 +¥70.01 = ¥77.01'
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
+  expect(post).toHaveBeenCalledWith('/api/user/manage', {
+    id: 3,
+    action: 'add_quota',
+    mode: 'add',
+    value: 5000714,
+  })
 })

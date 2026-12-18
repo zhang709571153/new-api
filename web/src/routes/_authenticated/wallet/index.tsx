@@ -16,13 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import { Wallet } from '@/features/wallet'
 
 const walletSearchSchema = z.object({
-  show_history: z.boolean().optional(),
+  show_history: z.boolean().optional().catch(undefined),
+  tab: z
+    .enum(['recharge', 'subscription', 'orders'])
+    .optional()
+    .catch(undefined),
+  scope: z.enum(['personal', 'team']).optional().catch(undefined),
+  pay: z.enum(['success', 'fail', 'pending']).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/wallet/')({
@@ -31,6 +37,21 @@ export const Route = createFileRoute('/_authenticated/wallet/')({
 })
 
 function RouteComponent() {
-  const { show_history } = Route.useSearch()
-  return <Wallet initialShowHistory={show_history} />
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: '/wallet/' })
+  return (
+    <Wallet
+      initialShowHistory={search.show_history}
+      initialTab={search.tab}
+      initialScope={search.scope}
+      payStatus={search.pay}
+      onClearPayStatus={() =>
+        void navigate({
+          search: (prev) => ({ ...prev, pay: undefined }),
+          replace: true,
+        })
+      }
+      onNavigateToTeam={() => void navigate({ to: '/team' })}
+    />
+  )
 }

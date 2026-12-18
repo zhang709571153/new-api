@@ -449,6 +449,52 @@ func TestOaiResponsesStreamHandlerDeduplicatesCompletedImageOutput(t *testing.T)
 	assert.Equal(t, 1, info.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolImageGeneration].CallCount)
 }
 
+// The Codex image bridge receives final image bytes on output_item.done, even
+// when response.completed carries no output. Retain the upstream accounting
+// path for both a clean terminal and a connection ending after the final image.
+func TestOaiResponsesStreamHandlerKeepsCodexImageBeforeEmptyTerminal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+	imageEvent := `{"type":"response.output_item.done","item":{"type":"image_generation_call","status":"completed","quality":"low","size":"1024x1024","result":"eA=="}}`
+	for _, tc := range []struct {
+		name       string
+		terminal   string
+		completion int
+	}{
+		{"empty terminal output", `{"type":"response.completed","response":{"status":"completed","output":[],"usage":{"input_tokens":11,"output_tokens":3,"total_tokens":14,"output_tokens_details":{"image_tokens":3}}}}`, 3},
+		{"connection ends after final image", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := "data: " + imageEvent + "\n\n"
+			if tc.terminal != "" {
+				body += "data: " + tc.terminal + "\n\n"
+			}
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			info := &relaycommon.RelayInfo{
+				OriginModelName: "gpt-5.6-luna", DisablePing: true,
+				ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeCodex, UpstreamModelName: "gpt-5.6-luna"},
+			}
+			info.SetEstimatePromptTokens(11)
+			resp := &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"Content-Type": []string{"text/event-stream"}}}
+			usage, apiErr := OaiResponsesStreamHandler(c, info, resp)
+			require.Nil(t, apiErr)
+			require.NotNil(t, usage)
+			require.NotNil(t, info.ResponsesUsageInfo)
+			require.Contains(t, info.ResponsesUsageInfo.BuiltInTools, dto.BuildInToolImageGeneration)
+			assert.Equal(t, 1, info.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolImageGeneration].CallCount)
+			assert.Equal(t, 11, usage.PromptTokens)
+			assert.Equal(t, tc.completion, usage.CompletionTokens)
+			assert.Equal(t, 11+tc.completion, usage.TotalTokens)
+			assert.Equal(t, tc.completion, usage.CompletionTokenDetails.ImageTokens)
+			assert.Contains(t, w.Body.String(), `"result":"eA=="`)
+		})
+	}
+}
+
 func TestOaiResponsesStreamHandlerCountsImageOutputOnIncomplete(t *testing.T) {
 	info := runResponsesImageBillingStream(
 		t,

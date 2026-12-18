@@ -1,0 +1,13 @@
+# Merge these settings into the employee's own ~/.codex/config.toml.
+# Keep the employee's other settings. Back up existing configuration first.
+# Run `codex login --with-api-key` with their Realyu key on stdin afterward.
+model_provider = "realyu"
+model = "gpt-6-luna"
+model_reasoning_effort = "high"
+service_tier = "default"
+
+[model_providers.realyu]
+name = "Realyu API"
+base_url = "https://api.realyu.fun/v1"
+wire_api = "responses"
+requires_openai_auth = true

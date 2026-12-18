@@ -1,0 +1,16 @@
+{
+  "codex_version": "codex-cli 0.155.0-alpha.16",
+  "isolated_home": true,
+  "real_codex_key_login": true,
+  "auth_type": "api_key",
+  "test_key_only": true,
+  "unrelated_settings_preserved": true,
+  "backup_present": true,
+  "image_server_present": true,
+  "visible_models": [
+    "gpt-6-astra",
+    "gpt-6-sol",
+    "gpt-6-luna"
+  ],
+  "model_menu_exactly_three": true
+}

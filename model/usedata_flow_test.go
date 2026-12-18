@@ -23,6 +23,7 @@ func seedFlowLookupData(t *testing.T) {
 
 func TestGetFlowQuotaDataUsesQuotaDataRoleSpecificDimensions(t *testing.T) {
 	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&WorkspaceTeam{}, &WorkspaceMember{}))
 	seedFlowLookupData(t)
 
 	seedFlowQuotaData(t, QuotaData{

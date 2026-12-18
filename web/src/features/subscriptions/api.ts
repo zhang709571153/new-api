@@ -17,6 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import {
+  createServerError,
+  getServerErrorStatus,
+} from '@/lib/server-error-message'
 
 import type {
   ApiResponse,
@@ -29,6 +33,7 @@ import type {
   SubscriptionResetResult,
   SubscriptionPayResponse,
   SubscriptionPayRequest,
+  SubscriptionSelfOrder,
   SelfSubscriptionData,
 } from './types'
 
@@ -222,6 +227,26 @@ export async function getSelfSubscriptionFull(): Promise<
 export async function getPublicPlans(): Promise<ApiResponse<PlanRecord[]>> {
   const res = await api.get('/api/subscription/plans')
   return res.data
+}
+
+export async function getSelfSubscriptionOrders(): Promise<
+  SubscriptionSelfOrder[]
+> {
+  try {
+    const res = await api.get<ApiResponse<SubscriptionSelfOrder[]>>(
+      '/api/subscription/self/orders'
+    )
+    const body = res.data
+    if (body?.success === false) {
+      throw createServerError(body)
+    }
+    return Array.isArray(body?.data) ? body.data : []
+  } catch (error) {
+    if (getServerErrorStatus(error) === 404) {
+      return []
+    }
+    throw error
+  }
 }
 
 export async function updateBillingPreference(

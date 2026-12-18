@@ -80,6 +80,9 @@ var accessTokenExemptRoutes = []string{
 var accessTokenHelperRoutes = map[string]authz.Permission{
 	"GET /api/task_plugin_options": authz.TaskPluginBind,
 	"GET /api/audit":               authz.AuditRead,
+	"GET /api/team/overview":       authz.TeamRead,
+	"GET /api/team/workspaces":     authz.TeamRead,
+	"POST /api/team/members":       authz.TeamWrite,
 }
 
 func newAccessTokenScopeTestEngine(t *testing.T) *gin.Engine {
@@ -143,6 +146,28 @@ func TestAccessTokenRouteRulesCoverEveryDashboardRoute(t *testing.T) {
 		require.True(t, ok, key)
 		assert.Equal(t, "scope", rule.Kind(), key)
 		assert.Equal(t, service.AccessTokenScopeOf(permission), rule.Scope(), key)
+	}
+}
+
+func TestWorkspaceManagementRequiresDashboardSession(t *testing.T) {
+	for _, key := range []string{
+		"GET /api/workspace",
+		"GET /api/workspace/usage",
+		"GET /api/workspace/team",
+		"POST /api/workspace/key",
+		"POST /api/workspace/key/reveal",
+		"POST /api/workspace/key/rotate",
+		"POST /api/workspace/team",
+		"POST /api/workspace/team/invites",
+		"POST /api/workspace/team/join",
+		"PATCH /api/workspace/team/members/:id",
+		"POST /api/workspace/team/members/:id/key/reveal",
+		"POST /api/workspace/team/members/:id/key/rotate",
+		"PUT /api/subscription/admin/users/:id/allowance",
+	} {
+		rule, ok := middleware.AccessTokenRouteRule(key)
+		require.True(t, ok, key)
+		assert.Equal(t, "session", rule.Kind(), key)
 	}
 }
 

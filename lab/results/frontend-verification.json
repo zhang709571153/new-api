@@ -1,0 +1,26 @@
+{
+  "base_url": "http://127.0.0.1:19301",
+  "version": "realyu-rc40-candidate-r2-20260923",
+  "candidate_only": true,
+  "checks": {
+    "admin_login": true,
+    "workspace_cards_and_image_instructions": true,
+    "team_usage_ranking": true,
+    "add_member_dialog_visible": true,
+    "allowance_dialog_visible": true,
+    "mobile_375_dialog_actions_visible": true,
+    "mobile_no_page_horizontal_overflow": true,
+    "advanced_native_dashboard_preserved": true
+  },
+  "mobile_geometry": {
+    "viewport": 375,
+    "document_width": 375,
+    "body_width": 375,
+    "table_width": 823
+  },
+  "frontend_tests": 53,
+  "typecheck": true,
+  "lint_changed_files": true,
+  "format_changed_files": true,
+  "production_build": true
+}

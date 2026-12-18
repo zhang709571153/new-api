@@ -28,6 +28,9 @@ export const subscriptionPlanSchema = z.object({
   subtitle: z.string().optional(),
   price_amount: z.number(),
   currency: z.string().default('USD'),
+  funding_scope: z.string().optional(),
+  seat_limit: z.number().optional(),
+  weekly_amount: z.number().optional(),
   duration_unit: z.enum(['year', 'month', 'day', 'hour', 'custom']),
   duration_value: z.number(),
   custom_seconds: z.number().optional(),
@@ -66,6 +69,9 @@ export const userSubscriptionSchema = z.object({
   end_time: z.number(),
   amount_total: z.number(),
   amount_used: z.number(),
+  weekly_amount: z.number().optional(),
+  weekly_used: z.number().optional(),
+  weekly_reset_at: z.number().optional(),
   next_reset_time: z.number().optional(),
 })
 
@@ -92,6 +98,26 @@ export interface PlanPayload {
 export interface SubscriptionPayRequest {
   plan_id: number
   payment_method?: string
+  team_name?: string
+}
+
+export interface SubscriptionSelfOrder {
+  id: number
+  plan_id: number
+  plan_title?: string
+  money: number
+  currency?: string
+  funding_scope?: string
+  seat_limit?: number
+  weekly_amount?: number
+  team_id?: number
+  team_name?: string
+  trade_no: string
+  payment_method: string
+  payment_provider: string
+  status: string
+  create_time: number
+  complete_time: number
 }
 
 export interface SubscriptionPayResponse {

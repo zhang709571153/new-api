@@ -78,6 +78,34 @@ func TestRedisIPRateLimiterThresholdTTLAndNamespace(t *testing.T) {
 	assert.True(t, redisServer.Exists(legacyKey), "the v2 counter must not touch an old list key")
 }
 
+func TestLoginThrottleSeparatesAccountsAndSessionTraffic(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	useRateLimitMiniRedis(t)
+	previous := common.CriticalRateLimitEnable
+	common.CriticalRateLimitEnable = true
+	t.Cleanup(func() { common.CriticalRateLimitEnable = previous })
+	router := gin.New()
+	router.GET("/critical", CriticalRateLimit(), func(c *gin.Context) { c.Status(204) })
+	router.GET("/login/:account", LoginIPRateLimit(), func(c *gin.Context) {
+		if CheckLoginAccountRateLimit(c, c.Param("account")) {
+			c.Status(204)
+		}
+	})
+	router.GET("/refresh", SessionRefreshRateLimit(), func(c *gin.Context) { c.Status(204) })
+	for range common.CriticalRateLimitNum + 1 {
+		performRateLimitRequest(router, "/critical", "192.0.2.80:1234")
+	}
+	for range common.CriticalRateLimitNum {
+		require.Equal(t, 204, performRateLimitRequest(router, "/login/alice", "192.0.2.80:1234").Code)
+	}
+	blocked := performRateLimitRequest(router, "/login/alice", "192.0.2.81:1234")
+	require.Equal(t, 429, blocked.Code)
+	require.Contains(t, blocked.Body.String(), "RATE_LIMITED")
+	require.NotEmpty(t, blocked.Header().Get("Retry-After"))
+	require.Equal(t, 204, performRateLimitRequest(router, "/login/bob", "192.0.2.80:1234").Code)
+	require.Equal(t, 204, performRateLimitRequest(router, "/refresh", "192.0.2.80:1234").Code)
+}
+
 func TestRedisUserRateLimiterUsesSharedFixedWindow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	redisServer, _ := useRateLimitMiniRedis(t)

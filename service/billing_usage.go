@@ -3,6 +3,7 @@ package service
 import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"strings"
 )
 
 const (
@@ -57,7 +58,20 @@ func appendUsageBillingPathForLog(other *model.LogOther, isLocalCountTokens bool
 	if other == nil {
 		return
 	}
-	other.SetAdmin("usage_billing_path", usageBillingPathForLog(isLocalCountTokens, usage))
+	path := usageBillingPathForLog(isLocalCountTokens, usage)
+	other.SetAdmin("usage_billing_path", path)
+	other.SetPublic("usage_estimated", path == usageBillingPathLocal || strings.HasSuffix(path, "-estimated"))
+	if usage != nil {
+		reasoning := usage.CompletionTokenDetails.ReasoningTokens
+		if usage.OutputTokensDetails != nil {
+			reasoning = max(reasoning, usage.OutputTokensDetails.ReasoningTokens)
+		}
+		// The DTO cannot distinguish absent from explicit zero for this field.
+		// Only persist reported positive detail; it is already inside output.
+		if reasoning > 0 {
+			other.SetPublic("reasoning_tokens", reasoning)
+		}
+	}
 }
 
 func usageFromBillingUsage(usage *dto.Usage) (*dto.Usage, bool) {

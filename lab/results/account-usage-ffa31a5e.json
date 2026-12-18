@@ -1,0 +1,109 @@
+{
+  "run_id": "account-usage-ffa31a5e",
+  "checks": {
+    "security_features_disabled": true,
+    "owner_key_created_at_registration": true,
+    "owner_key_persistently_revealable": true,
+    "member_key_created_at_registration": true,
+    "member_key_persistently_revealable": true,
+    "disabled_setup_2fa": true,
+    "disabled_enable_2fa": true,
+    "disabled_start_email": true,
+    "disabled_bind_email": true,
+    "email_registration_verification_disabled": true,
+    "password_verified_access_token_created": true,
+    "security_proof_replay_rejected": true,
+    "access_token_revoked": true,
+    "chinese_team_name": true,
+    "text_completed": true,
+    "image_completed": true,
+    "image_png": true,
+    "every_request_logged_once": true,
+    "upstream_token_totals_exact": true,
+    "upstream_cache_exact": true,
+    "reported_usage_not_estimated": true,
+    "member_logs_only_own_team_requests": true,
+    "owner_personal_view_excludes_member": true,
+    "member_logs_strip_admin_metadata": true,
+    "member_cannot_read_global_logs": true,
+    "request_stats_match_ledger": true,
+    "owner_wallet_matches_ledger": true,
+    "member_personal_wallet_unchanged": true,
+    "team_dashboard_matches_ledger": true,
+    "bounded_cost": true,
+    "admin_usage_stats_available": true,
+    "admin_trends_available": true
+  },
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "images_requested": true,
+  "fixture_management_url": "http://127.0.0.1:18300",
+  "inference_and_usage_url": "https://api.realyu.fun",
+  "started_at": "2026-09-24T18:20:43+0800",
+  "all_passed": true,
+  "version": "realyu-provider-v3.6-20260924",
+  "image_artifact": "account-usage-ffa31a5e.png",
+  "charged_usd": 0.150324,
+  "request_ids": [
+    "202609241020463548746008268d9d6ya3XlUMO",
+    "202609241020490385626008268d9d6nd5CdxdW"
+  ],
+  "text_usage": {
+    "attribution": {
+      "items": {
+        "msg_057a89ece9a23b60016ab4f9fe401087d0a29c27d4c29a5f3b": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "content": [
+            {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 8,
+              "output_tokens": 0
+            }
+          ],
+          "input_tokens": 8,
+          "output_tokens": 0
+        },
+        "msg_057a89ece9a23b60016ab4f9fedec887d0841d4d237ac1b89c": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "content": [
+            {
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "input_tokens": 2,
+              "output_tokens": 5
+            }
+          ],
+          "input_tokens": 2,
+          "output_tokens": 5
+        }
+      },
+      "request_fields": {
+        "instructions": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "input_tokens": 8,
+          "output_tokens": 0
+        }
+      }
+    },
+    "input_tokens": 18,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0
+    },
+    "output_tokens": 5,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 23
+  },
+  "user_ids": {
+    "owner": 14,
+    "member": 15
+  }
+}

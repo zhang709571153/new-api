@@ -1,0 +1,38 @@
+{
+  "run_id": "windows-client-e648e3a6",
+  "client_sha256": "50ea1b9327ac568f7510dfa8d4ae696fe6a7ada1c3b9678d04f2dc42fe24edce",
+  "checks": {
+    "python_not_on_path": true,
+    "installer_completed_without_python": true,
+    "image_tools_use_executable": true,
+    "installed_executable_matches": true,
+    "configuration_preserved_and_backed_up": true,
+    "key_login_saved_without_exposing_key_in_config": true,
+    "mcp_initialize_and_tools_without_python": true,
+    "invalid_image_rejected_by_packaged_tool": true,
+    "codex_generated_and_edited_with_packaged_tool": true,
+    "edit_reuses_generated_image": true,
+    "generation_isolated_valid_png": true,
+    "edit_isolated_valid_png": true,
+    "wallet_key_and_bills_reconcile": true,
+    "two_image_bills_and_member_wallet_untouched": true,
+    "bounded_spend": false
+  },
+  "images_requested": true,
+  "cleanup": {
+    "owner_disabled": true,
+    "member_disabled": true
+  },
+  "all_passed": false,
+  "image_seconds": 185.81,
+  "artifacts": [
+    "windows-client-e648e3a6-generation.png",
+    "windows-client-e648e3a6-edit.png"
+  ],
+  "failure": {
+    "type": "AssertionError",
+    "stage": "bounded_spend"
+  },
+  "charged_usd": 0.564952,
+  "note": "All functional checks passed. Actual expense exceeded the verifier-only USD 0.50 threshold. No paid retry was made."
+}

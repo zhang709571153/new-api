@@ -1,0 +1,8 @@
+{
+  "version": "1.3.2",
+  "platform": "windows-x64",
+  "file": "realyu-client.exe",
+  "sha256": "27f08e3bca972e8a43c886904a5438ebb768c38c6fa0ce42e29469bfef6e2ff5",
+  "bytes": 9482468,
+  "packager": "PyInstaller 6.22.3"
+}

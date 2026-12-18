@@ -16,10 +16,61 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { StatusVariant } from '@/components/status-badge'
 import type {
   PlanRecord,
   UserSubscriptionRecord,
 } from '@/features/subscriptions/types'
+
+import type { FundingSourceType } from '../types'
+
+export type FundingSourceMeta = {
+  key: FundingSourceType
+  labelKey: 'Team Plan' | 'Personal Plan' | 'Personal Wallet'
+  variant: StatusVariant
+  isSubscription: boolean
+}
+
+export function getFundingSourceMeta(
+  fundingSource: string | undefined
+): FundingSourceMeta | null {
+  if (fundingSource === 'team_subscription') {
+    return {
+      key: 'team_subscription',
+      labelKey: 'Team Plan',
+      variant: 'info',
+      isSubscription: true,
+    }
+  }
+  if (fundingSource === 'personal_subscription') {
+    return {
+      key: 'personal_subscription',
+      labelKey: 'Personal Plan',
+      variant: 'purple',
+      isSubscription: true,
+    }
+  }
+  if (fundingSource === 'personal_wallet') {
+    return {
+      key: 'personal_wallet',
+      labelKey: 'Personal Wallet',
+      variant: 'neutral',
+      isSubscription: false,
+    }
+  }
+  return null
+}
+
+export function getServiceTierBadgeVariant(serviceTier: string): StatusVariant {
+  const normalized = serviceTier.trim().toLowerCase()
+  if (normalized === 'priority' || normalized === 'fast') {
+    return 'purple'
+  }
+  if (normalized === 'flex') {
+    return 'info'
+  }
+  return 'neutral'
+}
 
 interface BillingSourceVisibilityInput {
   isAdmin: boolean

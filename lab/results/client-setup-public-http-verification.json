@@ -1,0 +1,27 @@
+{
+  "public_key_validation": true,
+  "model_calls": 0,
+  "user_agent": "Realyu-Setup/1.0",
+  "downloads": {
+    "setup.ps1": {
+      "status": 200,
+      "bytes": 1524
+    },
+    "setup.sh": {
+      "status": 200,
+      "bytes": 1091
+    },
+    "setup.py": {
+      "status": 200,
+      "bytes": 8829
+    },
+    "realyu_images.py": {
+      "status": 200,
+      "bytes": 8892
+    },
+    "models.json": {
+      "status": 200,
+      "bytes": 189773
+    }
+  }
+}

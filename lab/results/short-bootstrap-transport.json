@@ -1,0 +1,14 @@
+{
+  "checks": {
+    "windows_success": true,
+    "windows_download_failure": true,
+    "windows_installer_failure": true,
+    "unix_success": true,
+    "unix_download_failure": true,
+    "unix_installer_failure": true
+  },
+  "all_passed": true,
+  "windows_command_chars": 131,
+  "unix_command_chars": 137,
+  "unix_scope": "Git Bash command transport, not native macOS/Linux install"
+}

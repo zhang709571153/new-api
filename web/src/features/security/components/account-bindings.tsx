@@ -82,6 +82,7 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
   const { t } = useTranslation()
   const dialogs = useDialogs<DialogKey>()
   const { status, loading } = useStatus()
+  const emailBindingEnabled = status?.email_binding_enabled !== false
   const [customBindings, setCustomBindings] = useState<CustomOAuthBinding[]>([])
   const [unbindTarget, setUnbindTarget] = useState<CustomOAuthBinding | null>(
     null
@@ -236,7 +237,7 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
       icon: Mail,
       value: profile.email,
       isBound: Boolean(profile.email),
-      isEnabled: true,
+      isEnabled: emailBindingEnabled,
       onBind: () => dialogs.open('email'),
     },
     {
@@ -468,14 +469,16 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
       />
 
       {/* Email Bind Dialog */}
-      <EmailBindDialog
-        open={dialogs.isOpen('email')}
-        onOpenChange={(open) =>
-          open ? dialogs.open('email') : dialogs.close('email')
-        }
-        currentEmail={profile.email}
-        onSuccess={onUpdate}
-      />
+      {emailBindingEnabled && (
+        <EmailBindDialog
+          open={dialogs.isOpen('email')}
+          onOpenChange={(open) =>
+            open ? dialogs.open('email') : dialogs.close('email')
+          }
+          currentEmail={profile.email}
+          onSuccess={onUpdate}
+        />
+      )}
 
       {/* WeChat Bind Dialog */}
       <WeChatBindDialog

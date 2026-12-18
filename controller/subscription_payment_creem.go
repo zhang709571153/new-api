@@ -16,7 +16,8 @@ import (
 )
 
 type SubscriptionCreemPayRequest struct {
-	PlanId int `json:"plan_id"`
+	PlanId   int    `json:"plan_id"`
+	TeamName string `json:"team_name"`
 }
 
 func SubscriptionRequestCreemPay(c *gin.Context) {
@@ -59,6 +60,9 @@ func SubscriptionRequestCreemPay(c *gin.Context) {
 	}
 
 	userId := c.GetInt("id")
+	if !validateSubscriptionPurchasePrecheck(c, userId, plan, req.TeamName) {
+		return
+	}
 	user, err := model.GetUserById(userId, false)
 	if err != nil {
 		common.ApiError(c, err)
@@ -85,16 +89,8 @@ func SubscriptionRequestCreemPay(c *gin.Context) {
 	referenceId := "sub_ref_" + common.Sha1([]byte(reference+time.Now().String()+user.Username))
 
 	// create pending order first
-	order := &model.SubscriptionOrder{
-		UserId:          userId,
-		PlanId:          plan.Id,
-		Money:           plan.PriceAmount,
-		TradeNo:         referenceId,
-		PaymentMethod:   model.PaymentMethodCreem,
-		PaymentProvider: model.PaymentProviderCreem,
-		CreateTime:      time.Now().Unix(),
-		Status:          common.TopUpStatusPending,
-	}
+	order := model.NewSubscriptionOrderSnapshot(userId, plan, referenceId, model.PaymentMethodCreem, model.PaymentProviderCreem, req.TeamName)
+	order.CreateTime = time.Now().Unix()
 	if err := order.Insert(); err != nil {
 		paymentError(c, common.NewMessage("Failed to create order"))
 		return

@@ -741,12 +741,18 @@ func TestAppendUsageBillingPathForLogWritesAdminInfo(t *testing.T) {
 	adminInfo, ok := other.Snapshot()["admin_info"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, usageBillingPathAnthropic, adminInfo["usage_billing_path"])
+	require.Equal(t, false, other.Snapshot()["usage_estimated"])
 
 	other = model.NewLogOther()
 	appendUsageBillingPathForLog(other, true, nil)
 	adminInfo, ok = other.Snapshot()["admin_info"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, usageBillingPathLocal, adminInfo["usage_billing_path"])
+	require.Equal(t, true, other.Snapshot()["usage_estimated"])
+	require.NotContains(t, other.Snapshot(), "reasoning_tokens")
+	other = model.NewLogOther()
+	appendUsageBillingPathForLog(other, false, &dto.Usage{CompletionTokens: 10, CompletionTokenDetails: dto.OutputTokenDetails{ReasoningTokens: 4}})
+	require.Equal(t, 4, other.Snapshot()["reasoning_tokens"])
 }
 
 func TestCacheWriteTokensTotal(t *testing.T) {

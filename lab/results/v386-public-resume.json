@@ -1,0 +1,16 @@
+{
+  "range_checks": {
+    "runtime/cpython-3.13.15+20260924-aarch64-apple-darwin-install_only_stripped.tar.gz": true,
+    "runtime/cpython-3.13.15+20260924-x86_64-apple-darwin-install_only_stripped.tar.gz": true,
+    "runtime/cpython-3.13.15+20260924-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz": true,
+    "runtime/cpython-3.13.15+20260924-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz": true,
+    "realyu-client.exe": true
+  },
+  "all_passed": true,
+  "native_macos_execution": false,
+  "bootstrap_latest_uncached": true,
+  "interrupted_saved_bytes": 1537737,
+  "resumed_from_saved_offset": true,
+  "complete_archive_sha256_matches": true,
+  "progress_reached_100_percent": true
+}

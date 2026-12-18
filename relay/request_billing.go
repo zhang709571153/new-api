@@ -3,11 +3,14 @@ package relay
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
@@ -48,11 +51,89 @@ func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.N
 	if err != nil {
 		return types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusBadRequest))
 	}
-	if priceData.FreeModel {
+	if priceData.FreeModel && info.WorkspaceUserId == 0 {
 		logger.LogInfo(c, common.LogText("model %s is free, skipping pre-consume", info.OriginModelName))
 		return nil
 	}
-	return service.PreConsumeBilling(c, priceData.QuotaToPreConsume, info)
+	var groupSwitchHook func(actorGroup string) (int, *types.NewAPIError)
+	if info.WorkspaceUserId > 0 {
+		groupSwitchHook = func(actorGroup string) (int, *types.NewAPIError) {
+			if apiErr := ensureChannelForPersonalGroup(c, info, actorGroup); apiErr != nil {
+				return 0, apiErr
+			}
+			recalculated, priceErr := helper.ModelPriceHelper(c, info, tokens, meta)
+			if priceErr != nil {
+				return 0, types.NewError(priceErr, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusBadRequest))
+			}
+			return recalculated.QuotaToPreConsume, nil
+		}
+	}
+	if priceData.FreeModel && info.WorkspaceUserId > 0 {
+		// Even on a zero-price team group, only permit free execution under team
+		// group if Tier 1 is actually active; otherwise re-evaluate under actor's
+		// personal group so a disabled/zero-cap member cannot borrow a free team group.
+		return service.PreConsumeBillingWithGroupHook(c, 0, info, groupSwitchHook)
+	}
+	return service.PreConsumeBillingWithGroupHook(c, priceData.QuotaToPreConsume, info, groupSwitchHook)
+}
+
+func ensureChannelForPersonalGroup(c *gin.Context, info *relaycommon.RelayInfo, actorGroup string) *types.NewAPIError {
+	if c == nil || info == nil {
+		return nil
+	}
+	if lockedChannelID := c.GetInt("responses_ws_locked_channel_id"); lockedChannelID > 0 {
+		channel, err := model.CacheGetChannel(lockedChannelID)
+		if err != nil || channel == nil || !channelGroupContains(channel.Group, actorGroup) {
+			return types.NewErrorWithStatusCode(
+				errors.New("locked connection channel is not authorized for personal group"),
+				types.ErrorCodeAccessDenied,
+				http.StatusForbidden,
+				types.ErrOptionWithSkipRetry(),
+			)
+		}
+		return nil
+	}
+	if common.GetContextKeyInt(c, constant.ContextKeyChannelId) <= 0 {
+		return nil
+	}
+	requestPath := ""
+	if c.Request != nil && c.Request.URL != nil {
+		requestPath = common.NormalizeRelayPath(c.Request.URL.Path)
+	}
+	channel, _, selectErr := service.SelectChannelForRequest(c, info.OriginModelName, &service.RetryParam{
+		Ctx:         c,
+		ModelName:   info.OriginModelName,
+		TokenGroup:  actorGroup,
+		RequestPath: requestPath,
+		Retry:       common.GetPointer(0),
+	})
+	if selectErr != nil {
+		message := selectErr.Message
+		if selectErr.MessageID != "" {
+			message = i18n.T(c, selectErr.MessageID, selectErr.Params)
+		}
+		code := selectErr.Code
+		if code == "" {
+			code = types.ErrorCodeGetChannelFailed
+		}
+		return types.NewErrorWithStatusCode(errors.New(message), code, selectErr.StatusCode, types.ErrOptionWithSkipRetry())
+	}
+	if err := middleware.SetupContextForSelectedChannel(c, channel, info.OriginModelName); err != nil {
+		return err
+	}
+	if info.ChannelMeta != nil {
+		info.InitChannelMeta(c)
+	}
+	return nil
+}
+
+func channelGroupContains(groupsCSV string, target string) bool {
+	for part := range strings.SplitSeq(groupsCSV, ",") {
+		if strings.TrimSpace(part) == target {
+			return true
+		}
+	}
+	return false
 }
 
 // RefundFailedRequestBilling applies the common final-failure policy after all

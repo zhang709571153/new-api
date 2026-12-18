@@ -109,7 +109,7 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 				mainType = common.DatabaseTypeSQLite
 			}
 			useLogExportDatabases(t, mainDB, db, mainType, tc.typ)
-			require.NoError(t, mainDB.AutoMigrate(&model.Channel{}))
+			require.NoError(t, mainDB.AutoMigrate(&model.Channel{}, &model.WorkspaceTeam{}, &model.WorkspaceMember{}))
 			if tc.kind == "sqlite" {
 				previousPath := common.SQLitePath
 				t.Cleanup(func() { common.SQLitePath = previousPath })
@@ -154,6 +154,7 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 			assert.Equal(t, true, all[3]["success"])
 
 			t.Run("usage statistics", verifyLogStatsUserScope)
+			t.Run("workspace member usage is scoped across list stats and export", verifyWorkspaceLogUsageScope)
 
 			t.Run("database outage", func(t *testing.T) {
 				verifyDatabaseOutageResponses(t, query)
@@ -233,7 +234,7 @@ func TestLogExportRules(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, _ := newAuditTestDatabase(t, "sqlite", "")
 	useLogExportDatabases(t, db, db, common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
-	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Log{}, &model.QuotaData{}))
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Log{}, &model.QuotaData{}, &model.WorkspaceTeam{}, &model.WorkspaceMember{}))
 	now := time.Now().Unix()
 	seedExportLogs(t, db, db, now)
 	logSetting := operation_setting.GetLogSetting()
@@ -322,4 +323,49 @@ func TestAcquireLogExportLock(t *testing.T) {
 			releaseAgain()
 		})
 	}
+}
+
+func verifyWorkspaceLogUsageScope(t *testing.T) {
+	t.Helper()
+	now := time.Now().Unix()
+	team := model.WorkspaceTeam{OwnerUserID: 501, Name: "usage scope"}
+	require.NoError(t, model.DB.Create(&team).Error)
+	members := []model.WorkspaceMember{
+		{UserID: 502, TeamID: team.ID, TokenID: 7001, Status: common.UserStatusEnabled},
+		{UserID: 503, TeamID: team.ID, TokenID: 7002, Status: common.UserStatusEnabled},
+	}
+	require.NoError(t, model.DB.Create(&members).Error)
+	logs := []model.Log{
+		{UserId: 502, Username: "member", TokenId: 6001, CreatedAt: now - 30, Type: model.LogTypeConsume, ModelName: "gpt-member", Quota: 11, PromptTokens: 3, CompletionTokens: 4, RequestId: "member-personal"},
+		{UserId: 501, Username: "owner", TokenId: 7001, CreatedAt: now - 20, Type: model.LogTypeConsume, ModelName: "gpt-member", Quota: 5, PromptTokens: 5, CompletionTokens: 6, RequestId: "member-team"},
+		{UserId: 501, Username: "owner", TokenId: 7002, CreatedAt: now - 10, Type: model.LogTypeConsume, ModelName: "gpt-sibling", Quota: 7, PromptTokens: 7, CompletionTokens: 8, RequestId: "sibling-team"},
+		{UserId: 501, Username: "owner", TokenId: 6002, CreatedAt: now - 5, Type: model.LogTypeConsume, ModelName: "gpt-owner", Quota: 13, PromptTokens: 10, CompletionTokens: 3, RequestId: "owner-personal"},
+	}
+	require.NoError(t, model.LOG_DB.Create(&logs).Error)
+	query := fmt.Sprintf("start_timestamp=%d&end_timestamp=%d", now-600, now+60)
+
+	memberList := callLogHandler(t, GetUserLogs, 502, common.RoleCommonUser, query)[0]
+	require.Equal(t, true, memberList["success"])
+	assert.EqualValues(t, 2, memberList["data"].(map[string]any)["total"])
+	memberItems := memberList["data"].(map[string]any)["items"].([]any)
+	require.Len(t, memberItems, 2)
+	memberIDs := []string{memberItems[0].(map[string]any)["request_id"].(string), memberItems[1].(map[string]any)["request_id"].(string)}
+	assert.Equal(t, []string{"member-team", "member-personal"}, memberIDs)
+
+	memberStat := callLogHandler(t, GetLogsSelfStat, 502, common.RoleCommonUser, query)[0]
+	require.Equal(t, true, memberStat["success"])
+	assert.Equal(t, map[string]any{"quota": 16.0, "rpm": 2.0, "tpm": 18.0}, memberStat["data"])
+	memberExport := callLogHandler(t, ExportUserLogs, 502, common.RoleCommonUser, query)
+	require.Len(t, memberExport, 3)
+	assert.Equal(t, []any{"member-team", "member-personal"}, exportedRequestIds(memberExport))
+
+	ownerList := callLogHandler(t, GetUserLogs, 501, common.RoleCommonUser, query)[0]
+	require.Equal(t, true, ownerList["success"])
+	assert.EqualValues(t, 1, ownerList["data"].(map[string]any)["total"], "the owner must not see member-token charges as personal usage")
+	ownerStat := callLogHandler(t, GetLogsSelfStat, 501, common.RoleCommonUser, query)[0]
+	require.Equal(t, true, ownerStat["success"])
+	assert.Equal(t, map[string]any{"quota": 13.0, "rpm": 1.0, "tpm": 13.0}, ownerStat["data"])
+	ownerExport := callLogHandler(t, ExportUserLogs, 501, common.RoleCommonUser, query)
+	require.Len(t, ownerExport, 2)
+	assert.Equal(t, []any{"owner-personal"}, exportedRequestIds(ownerExport))
 }

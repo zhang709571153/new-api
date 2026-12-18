@@ -73,6 +73,30 @@ func SetupLogger() {
 	}
 }
 
+// CloseLogger restores the default output writers and closes the active log
+// file. It can be used during graceful shutdown and to release rotated logs.
+func CloseLogger() error {
+	setupLogLock.Lock()
+	defer setupLogLock.Unlock()
+
+	common.LogWriterMu.Lock()
+	defer common.LogWriterMu.Unlock()
+
+	gin.DefaultWriter = os.Stdout
+	gin.DefaultErrorWriter = os.Stderr
+
+	currentLogPathMu.Lock()
+	file := currentLogFile
+	currentLogFile = nil
+	currentLogPath = ""
+	currentLogPathMu.Unlock()
+
+	if file != nil {
+		return file.Close()
+	}
+	return nil
+}
+
 func LogInfo(ctx context.Context, msg string) {
 	logHelper(ctx, loggerINFO, msg)
 }

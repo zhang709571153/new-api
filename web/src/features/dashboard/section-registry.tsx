@@ -25,8 +25,13 @@ import { createSectionRegistry } from '@/features/system-settings/utils/section-
  */
 const DASHBOARD_SECTIONS = [
   {
+    id: 'service',
+    titleKey: 'Service information and announcements',
+    build: () => null,
+  },
+  {
     id: 'overview',
-    titleKey: 'Overview',
+    titleKey: 'My workspace',
     build: () => null,
   },
   {

@@ -57,6 +57,22 @@ describe('log cost display', () => {
     localStorage.clear()
   })
 
+  test('shows actual CNY spending in the usage list without changing quota units', () => {
+    const currency = useSystemConfigStore.getState().config.currency
+    useSystemConfigStore.getState().setConfig({
+      currency: { ...currency, quotaDisplayType: 'CNY', usdExchangeRate: 7 },
+    })
+    renderCost({ quota: 5000, other: { billing_source: 'wallet' } })
+    expect(screen.getByText('¥0.07')).toBeVisible()
+  })
+  test('preserves the smallest CNY quota deduction without truncating it to zero', () => {
+    const currency = useSystemConfigStore.getState().config.currency
+    useSystemConfigStore.getState().setConfig({
+      currency: { ...currency, quotaDisplayType: 'CNY', usdExchangeRate: 7 },
+    })
+    renderCost({ quota: 1, other: null })
+    expect(screen.getByText('¥0.000014')).toBeVisible()
+  })
   test.each([
     { consumed: 12500, expected: '$0.025' },
     { consumed: 0, expected: '$0' },
@@ -115,7 +131,9 @@ describe('log cost display', () => {
 
     expect(screen.getByText('$0.025')).toBeVisible()
     expect(screen.getByRole('img', { name: 'Subscription' })).toBeVisible()
-    expect(screen.queryByRole('img', { name: 'Wallet' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('img', { name: 'Wallet' })
+    ).not.toBeInTheDocument()
   })
 
   test('keeps legacy cost visible without inventing a funding source', () => {

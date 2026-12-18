@@ -20,6 +20,7 @@ import (
 type SubscriptionEpayPayRequest struct {
 	PlanId        int    `json:"plan_id"`
 	PaymentMethod string `json:"payment_method"`
+	TeamName      string `json:"team_name"`
 }
 
 func SubscriptionRequestEpay(c *gin.Context) {
@@ -52,6 +53,9 @@ func SubscriptionRequestEpay(c *gin.Context) {
 	}
 
 	userId := c.GetInt("id")
+	if !validateSubscriptionPurchasePrecheck(c, userId, plan, req.TeamName) {
+		return
+	}
 	if plan.MaxPurchasePerUser > 0 {
 		count, err := model.CountUserSubscriptionsByPlan(userId, plan.Id)
 		if err != nil {
@@ -85,16 +89,8 @@ func SubscriptionRequestEpay(c *gin.Context) {
 		return
 	}
 
-	order := &model.SubscriptionOrder{
-		UserId:          userId,
-		PlanId:          plan.Id,
-		Money:           plan.PriceAmount,
-		TradeNo:         tradeNo,
-		PaymentMethod:   req.PaymentMethod,
-		PaymentProvider: model.PaymentProviderEpay,
-		CreateTime:      time.Now().Unix(),
-		Status:          common.TopUpStatusPending,
-	}
+	order := model.NewSubscriptionOrderSnapshot(userId, plan, tradeNo, req.PaymentMethod, model.PaymentProviderEpay, req.TeamName)
+	order.CreateTime = time.Now().Unix()
 	if err := order.Insert(); err != nil {
 		common.ApiErrorT(c, "Failed to create order")
 		return

@@ -302,6 +302,8 @@ func TestPublicEmailResponsesDoNotWaitForDelivery(t *testing.T) {
 
 func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T) {
 	db := setupManageUserTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.WorkspacePersonalKey{}))
+	initRegistrationColumnQuoting(t)
 	const email = "signup@example.org"
 	register, password, verification := common.RegisterEnabled, common.PasswordRegisterEnabled, common.EmailVerificationEnabled
 	common.RegisterEnabled, common.PasswordRegisterEnabled, common.EmailVerificationEnabled = true, true, true

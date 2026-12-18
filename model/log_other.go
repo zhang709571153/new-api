@@ -243,6 +243,23 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 	}
 
 	changed := false
+	// Expose only the historical accuracy classification, never admin metadata.
+	if _, exists := values["usage_estimated"]; !exists {
+		var admin map[string]json.RawMessage
+		if common.Unmarshal(values[logOtherAdminInfoKey], &admin) == nil {
+			var path string
+			if common.Unmarshal(admin["usage_billing_path"], &path) == nil && path != "" {
+				switch path {
+				case "local", "upstream", "billing-usage-openai", "billing-usage-openai-estimated", "billing-usage-anthropic", "billing-usage-anthropic-estimated", "billing-usage-gemini", "billing-usage-gemini-estimated":
+					encoded, err := common.Marshal(path == "local" || strings.HasSuffix(path, "-estimated"))
+					if err == nil {
+						values["usage_estimated"] = encoded
+						changed = true
+					}
+				}
+			}
+		}
+	}
 	if visibility == logOtherVisibilityUser {
 		for _, key := range []string{logOtherAdminInfoKey, logOtherRootInfoKey, logOtherAuditInfoKey} {
 			if _, exists := values[key]; exists {
@@ -257,7 +274,7 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 			}
 		}
 	} else {
-		changed = normalizeLegacyRejectReason(values)
+		changed = normalizeLegacyRejectReason(values) || changed
 		if visibility == logOtherVisibilityAdmin {
 			if _, exists := values[logOtherRootInfoKey]; exists {
 				delete(values, logOtherRootInfoKey)
