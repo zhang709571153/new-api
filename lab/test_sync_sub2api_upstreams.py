@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import pathlib
 import sys
@@ -305,12 +306,40 @@ def _sample_snapshot() -> dict:
     }
 
 
+def _snapshot_with_active_antigravity_oauth() -> dict:
+    """Add a schedulable, grouped Type 59 OAuth account with a unique model."""
+    snapshot = copy.deepcopy(_sample_snapshot())
+    snapshot["accounts"].append(
+        {
+            "id": 509,
+            "name": "Antigravity OAuth Primary",
+            "platform": "antigravity",
+            "type": "oauth",
+            "status": "active",
+            "schedulable": True,
+            "priority": 7,
+            "credentials": {
+                "api_key": "SYNTH_ANTIGRAVITY_KEY",
+                "access_token": "SYNTH_ANTIGRAVITY_ACCESS",
+                "refresh_token": "SYNTH_ANTIGRAVITY_REFRESH",
+                "base_url": "https://antigravity-oauth.relay.example/v1beta",
+                "model_mapping": {
+                    "gemini-4-antigravity-only": "gemini-4-antigravity-only",
+                },
+            },
+        }
+    )
+    snapshot["account_groups"].append({"account_id": 509, "group_id": 2, "priority": 7})
+    return snapshot
+
+
 class FakeNewAPIClient:
     def __init__(self) -> None:
         self.channels: list[dict] = []
         self.options: dict[str, str] = {}
         self.request_policy: dict[str, str] = {}
         self.calls: list[tuple[str, str]] = []
+        self.payloads: list[tuple[str, str, object]] = []
         self._next_id = 1
 
     def list_all_channels(self) -> list[dict]:
@@ -318,6 +347,7 @@ class FakeNewAPIClient:
 
     def request(self, method: str, path: str, payload=None) -> dict:
         self.calls.append((method, path))
+        self.payloads.append((method, path, payload))
         if method == "GET" and path == "/api/plugin/task":
             return {"success": True, "data": [{"key": "realyu-video", "enabled": True}]}
         if method == "PUT" and path == "/api/option/":
@@ -457,6 +487,119 @@ class SyncSub2APIUpstreamsTest(unittest.TestCase):
         self.assertEqual(codex_key["account_id"], "acct_12345")
         self.assertEqual(codex_key["expired"], "2027-01-01T00:00:00Z")
         self.assertEqual(codex_key["type"], "codex")
+
+    def test_antigravity_oauth_is_force_disabled_and_removed_from_public_models(self) -> None:
+        baseline = sync.convert_sub2api_snapshot(_sample_snapshot(), redact=False)
+        plan = sync.convert_sub2api_snapshot(_snapshot_with_active_antigravity_oauth(), redact=False)
+        by_tag = {c["tag"]: c for c in plan["channels"]}
+
+        # Active + schedulable + grouped still cannot activate the deferred Type 59 row.
+        ch_antigravity = by_tag["sub2api-acc-509"]
+        self.assertEqual(ch_antigravity["type"], sync.CHANNEL_TYPE_SUB2API)
+        self.assertEqual(ch_antigravity["status"], 2)
+        self.assertEqual(ch_antigravity["_meta"]["oauth_deferred"], True)
+        self.assertEqual(
+            ch_antigravity["_meta"]["defer_reason"],
+            sync.ANTIGRAVITY_OAUTH_DEFER_REASON,
+        )
+        self.assertIn("defer_reason=antigravity_oauth_deferred", ch_antigravity["remark"])
+
+        # Its unique Gemini model is not promoted into the enabled public set.
+        self.assertEqual(
+            plan["summary"]["enabled_public_models_count"],
+            baseline["summary"]["enabled_public_models_count"],
+        )
+        self.assertNotIn(
+            "gemini-4-antigravity-only",
+            plan["pricing"]["billing_expr"],
+        )
+
+        # Existing Gemini API-key routing remains enabled and Type 24.
+        ch_gemini = by_tag["sub2api-acc-17"]
+        self.assertEqual(ch_gemini["type"], sync.CHANNEL_TYPE_GEMINI)
+        self.assertEqual(ch_gemini["status"], 1)
+        self.assertIn("gemini-4-neon", ch_gemini["models"].split(","))
+
+    def test_antigravity_bridge_url_stays_disabled(self) -> None:
+        plan = sync.convert_sub2api_snapshot(
+            _sample_snapshot(),
+            redact=False,
+            antigravity_bridge_url="https://bridge.example/v1",
+        )
+        bridge = {c["tag"]: c for c in plan["channels"]}["sub2api-antigravity-gemini-bridge"]
+        self.assertEqual(bridge["status"], 2)
+        self.assertEqual(bridge["base_url"], "https://bridge.example")
+        self.assertEqual(bridge["_meta"]["oauth_deferred"], True)
+        self.assertEqual(
+            bridge["_meta"]["defer_reason"],
+            sync.ANTIGRAVITY_OAUTH_DEFER_REASON,
+        )
+        self.assertEqual(plan["antigravity_bridge_template"]["status"], 2)
+
+    def test_antigravity_redaction_preserves_deferred_status(self) -> None:
+        plan = sync.convert_sub2api_snapshot(
+            _snapshot_with_active_antigravity_oauth(),
+            redact=True,
+        )
+        ch_antigravity = {
+            c["tag"]: c for c in plan["channels"]
+        }["sub2api-acc-509"]
+        self.assertEqual(ch_antigravity["status"], 2)
+        self.assertEqual(ch_antigravity["key"], sync.REDACTED)
+        self.assertEqual(ch_antigravity["base_url"], "https://upstream-509.redacted.invalid")
+        self.assertEqual(ch_antigravity["_meta"]["oauth_deferred"], True)
+        self.assertEqual(
+            sync.scan_text_for_secrets(json.dumps(sync.deep_redact(plan), ensure_ascii=False)),
+            [],
+        )
+
+    def test_apply_skips_deferred_oauth_and_dry_run_counts_it(self) -> None:
+        snapshot = _snapshot_with_active_antigravity_oauth()
+        # Exercise the real OAuth shape where no API-key credential is available.
+        snapshot["accounts"][-1]["credentials"].pop("api_key", None)
+        plan = sync.convert_sub2api_snapshot(snapshot, redact=False)
+        deferred_tag = "sub2api-acc-509"
+
+        dry_run = sync.apply_plan_to_newapi(
+            plan,
+            FakeNewAPIClient(),
+            repo_root=pathlib.Path(__file__).resolve().parent.parent,
+            dry_run=True,
+        )
+        self.assertEqual(dry_run["oauth_deferred_skipped"], 1)
+
+        fake = FakeNewAPIClient()
+        stats = sync.apply_plan_to_newapi(
+            plan,
+            fake,
+            repo_root=pathlib.Path(__file__).resolve().parent.parent,
+            dry_run=False,
+        )
+        self.assertEqual(stats["oauth_deferred_skipped"], 1)
+        self.assertEqual(stats["channels_created"], len(plan["channels"]) - 1)
+        self.assertNotIn(deferred_tag, {ch["tag"] for ch in fake.channels})
+        batch_payloads = [
+            payload
+            for method, path, payload in fake.payloads
+            if method == "POST" and path == "/api/channel/status/batch"
+        ]
+        created_ids = {int(ch["id"]) for ch in fake.channels}
+        self.assertTrue(batch_payloads)
+        self.assertTrue(all(set(payload["ids"]) <= created_ids for payload in batch_payloads))
+
+    def test_apply_still_rejects_empty_key_for_non_deferred_channel(self) -> None:
+        plan = sync.convert_sub2api_snapshot(_sample_snapshot(), redact=False)
+        regular = next(ch for ch in plan["channels"] if ch["tag"] == "sub2api-acc-208")
+        regular["key"] = ""
+        plan["channels"] = [regular]
+
+        with self.assertRaisesRegex(RuntimeError, "empty credential"):
+            sync.apply_plan_to_newapi(
+                plan,
+                FakeNewAPIClient(),
+                repo_root=pathlib.Path(__file__).resolve().parent.parent,
+                dry_run=False,
+            )
 
     def test_pricing_expressions_and_idempotent_apply(self) -> None:
         plan = sync.convert_sub2api_snapshot(_sample_snapshot(), redact=False)

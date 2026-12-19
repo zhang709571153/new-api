@@ -64,6 +64,11 @@ PRIORITY_ANCHOR = 1000
 
 REDACTED = "<REDACTED>"
 
+# Antigravity accounts are OAuth-backed in the Sub2API snapshot. OAuth is not
+# used in this migration. Keep Type 59 rows for auditability, but never activate
+# or apply them until a separate product decision and verification exist.
+ANTIGRAVITY_OAUTH_DEFER_REASON = "antigravity_oauth_deferred"
+
 VIDEO_MODELS: set[str] = {
     "happywan",
     "happywan-prime",
@@ -888,7 +893,14 @@ def convert_sub2api_snapshot(
         )
         extra_obj = acc.get("extra") if isinstance(acc.get("extra"), dict) else {}
         is_private_video_dialect = is_video_account and bool(extra_obj.get("private_video_dialect"))
-        status = 1 if (is_enabled and not is_private_video_dialect) else 2
+        is_antigravity_oauth_deferred = (
+            platform == "antigravity" and channel_type == CHANNEL_TYPE_SUB2API
+        )
+        status = (
+            2
+            if is_antigravity_oauth_deferred
+            else (1 if (is_enabled and not is_private_video_dialect) else 2)
+        )
 
         base_url = normalize_base_url(raw_url, channel_type)
         if redact and base_url and not any(
@@ -925,6 +937,24 @@ def convert_sub2api_snapshot(
         if status == 1:
             all_enabled_public_models.update(clean_models)
 
+        channel_meta: dict[str, Any] = {
+            "sub2api_account_id": acc_id,
+            "unwrapped_from_account_id": unwrapped_from_id,
+            "sub2api_platform": platform,
+            "sub2api_type": acc_type,
+            "sub2api_effective_priority": eff_sub_prio,
+            "newapi_priority": newapi_prio,
+            "bound_active_group_count": len(bound_gids),
+            "private_video_dialect": is_private_video_dialect,
+        }
+        if is_antigravity_oauth_deferred:
+            channel_meta.update(
+                {
+                    "oauth_deferred": True,
+                    "defer_reason": ANTIGRAVITY_OAUTH_DEFER_REASON,
+                }
+            )
+
         channel_record: dict[str, Any] = {
             "name": f"[S2A#{acc_id}] {display_name}",
             "tag": tag,
@@ -944,27 +974,26 @@ def convert_sub2api_snapshot(
                 f"sub2api_id={acc_id}; plat={platform}; sub2api_prio={eff_sub_prio}; "
                 f"sched={bool(acc.get('schedulable'))}"
                 + ("; private_video_dialect=disabled" if is_private_video_dialect else "")
+                + (
+                    f"; defer_reason={ANTIGRAVITY_OAUTH_DEFER_REASON}"
+                    if is_antigravity_oauth_deferred
+                    else ""
+                )
             )[:250],
-            "_meta": {
-                "sub2api_account_id": acc_id,
-                "unwrapped_from_account_id": unwrapped_from_id,
-                "sub2api_platform": platform,
-                "sub2api_type": acc_type,
-                "sub2api_effective_priority": eff_sub_prio,
-                "newapi_priority": newapi_prio,
-                "bound_active_group_count": len(bound_gids),
-                "private_video_dialect": is_private_video_dialect,
-            },
+            "_meta": channel_meta,
         }
         converted_channels.append(channel_record)
 
-    # Optional transitional self-operated Antigravity OAuth -> Sub2API bridge template (Type 59)
+    # Optional audit-only Antigravity OAuth -> Sub2API bridge template (Type 59).
+    # OAuth is not enabled in this migration and the row must remain disabled.
     antigravity_bridge_template = {
-        "name": "[Bridge] Self-Operated Antigravity OAuth (Gemini Only)",
+        "name": "[Disabled] Antigravity OAuth (Gemini Only)",
         "tag": "sub2api-antigravity-gemini-bridge",
         "type": CHANNEL_TYPE_SUB2API,
         "type_label": CHANNEL_TYPE_NAMES[CHANNEL_TYPE_SUB2API],
-        "status": 1 if (antigravity_bridge_url and not redact) else 2,
+        # OAuth is intentionally deferred.  Keep the template disabled even if
+        # a bridge URL is supplied so it cannot enter routing or public models.
+        "status": 2,
         "priority": convert_priority(1),  # 999 > MX-AI #17 (960)
         "weight": 100,
         "group": "default,core,iplk",
@@ -974,7 +1003,14 @@ def convert_sub2api_snapshot(
         "setting": "",
         "auto_ban": 1,
         "key": REDACTED,
-        "remark": "Transitional self-operated Antigravity OAuth pool via Sub2API bridge (Gemini-4 only; zero Claude quota)",
+        "remark": (
+            "Antigravity OAuth audit record via Sub2API bridge "
+            f"(Gemini-4 only; zero Claude quota; defer_reason={ANTIGRAVITY_OAUTH_DEFER_REASON})"
+        ),
+        "_meta": {
+            "oauth_deferred": True,
+            "defer_reason": ANTIGRAVITY_OAUTH_DEFER_REASON,
+        },
     }
     if antigravity_bridge_url:
         converted_channels.append(copy.deepcopy(antigravity_bridge_template))
@@ -1026,6 +1062,16 @@ def convert_sub2api_snapshot(
         "channels": converted_channels,
         "skipped_accounts": skipped_accounts,
     }
+
+
+def is_deferred_antigravity_oauth_channel(channel: dict[str, Any]) -> bool:
+    """Return whether a Type 59 OAuth row is intentionally excluded from apply."""
+    meta = channel.get("_meta")
+    return (
+        int(channel.get("type") or 0) == CHANNEL_TYPE_SUB2API
+        and isinstance(meta, dict)
+        and bool(meta.get("oauth_deferred"))
+    )
 
 
 def scan_text_for_secrets(text: str) -> list[str]:
@@ -1205,7 +1251,7 @@ def render_migration_markdown(plan: dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 4. 热备 / 待命渠道清单（`status=2`，含 Codex OAuth Type 57 与过渡期 Antigravity Type 59 模板）",
+            "## 4. 热备 / 待命渠道清单（`status=2`，含 Codex OAuth Type 57 与明确停用的 Antigravity Type 59 记录）",
             "",
             "| Tag | 渠道名称 | NewAPI 类型 | NewAPI Prio | Base URL | 说明 |",
             "| --- | --- | --- | --- | --- | --- |",
@@ -1335,11 +1381,14 @@ def apply_plan_to_newapi(
         "plugin_synced": False,
         "channels_created": 0,
         "channels_updated": 0,
+        "oauth_deferred_skipped": 0,
         "enabled_ids": 0,
         "disabled_ids": 0,
         "options_updated": 0,
         "request_policy_updated": False,
     }
+    deferred_channels = [ch for ch in plan["channels"] if is_deferred_antigravity_oauth_channel(ch)]
+    stats["oauth_deferred_skipped"] = len(deferred_channels)
     if dry_run:
         stats["planned_channels"] = len(plan["channels"])
         stats["planned_priced_models"] = len(plan["pricing"]["billing_expr"])
@@ -1396,6 +1445,10 @@ def apply_plan_to_newapi(
     want_disabled_ids: list[int] = []
 
     for ch in plan["channels"]:
+        if is_deferred_antigravity_oauth_channel(ch):
+            # OAuth is intentionally deferred. Do not require a key or create a
+            # disabled placeholder because either would block the rest of sync.
+            continue
         key_val = str(ch.get("key") or "").strip()
         if not key_val or key_val == REDACTED:
             raise RuntimeError(

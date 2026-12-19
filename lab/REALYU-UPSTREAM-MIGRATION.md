@@ -29,7 +29,7 @@
 | `MiniMax / Hailuo` | `35` | 原生 MiniMax `/api/minimax` 海螺视频异步任务（配合内置 `hailuo` 插件） |
 | `DeepSeek` | `43` | DeepSeek 系列模型与工具搜索/抓取调度 |
 | `Codex OAuth` | `57` | Codex OAuth 凭证自动刷新与 Responses 调度 |
-| `Sub2API Bridge` | `59` | 过渡期自营 Antigravity OAuth 主号池桥接模板（仅开放 Gemini-4，高优先级 `999`） |
+| `Sub2API Bridge` | `59` | Antigravity OAuth 记录保留审计但明确停用，不进入路由与公开模型 |
 | `NewAPI / Task Gateway` | `60` | 多模型视频异步网关（绑定 `realyu-video` 插件，承载 `/v1/videos` 与 `/v1/video/generations`） |
 
 ## 4. 受控环境运维同步命令
