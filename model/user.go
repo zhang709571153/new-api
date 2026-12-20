@@ -138,6 +138,7 @@ func (user *User) ToBaseUser() *UserBase {
 	cache := &UserBase{
 		Id:                   user.Id,
 		Group:                user.Group,
+		PricingSite:          user.PricingSite,
 		Quota:                user.Quota,
 		Concurrency:          user.Concurrency,
 		RpmLimit:             user.RpmLimit,
@@ -152,6 +153,32 @@ func (user *User) ToBaseUser() *UserBase {
 		CacheSchema:          userCacheSchemaVersion,
 	}
 	return cache
+}
+
+// EffectiveGroup returns the relay group implied by the immutable pricing
+// site. It keeps legacy IPLK rows usable while the stored legacy Group value is
+// repaired by a later maintenance migration.
+func (user *User) EffectiveGroup() string {
+	if user == nil {
+		return "default"
+	}
+	if strings.EqualFold(strings.TrimSpace(user.PricingSite), "iplk") {
+		return "iplk"
+	}
+	if strings.EqualFold(strings.TrimSpace(user.Group), "iplk") {
+		return "default"
+	}
+	if strings.TrimSpace(user.Group) == "" {
+		return "default"
+	}
+	return user.Group
+}
+
+func (user *User) IsGroupAllowed(group string) bool {
+	if user == nil {
+		return false
+	}
+	return user.ToBaseUser().IsGroupAllowed(group)
 }
 
 // Deprecated: 旧版面板访问令牌，仅在升级后的过渡期内使用；删除 users.access_token 列时一并移除。

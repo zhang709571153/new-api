@@ -38,6 +38,19 @@ func GetUserUsableGroups(userGroup string) map[string]string {
 			groupsCopy[userGroup] = "User group"
 		}
 	}
+	// Registration-bound pricing sites are isolated at the group boundary as
+	// well as at authentication. The high-price account group can only select
+	// its own routing pool. The ordinary public group must never expose IPLK.
+	switch strings.ToLower(strings.TrimSpace(userGroup)) {
+	case "iplk":
+		for group := range groupsCopy {
+			if group != "iplk" {
+				delete(groupsCopy, group)
+			}
+		}
+	case "default":
+		delete(groupsCopy, "iplk")
+	}
 	return groupsCopy
 }
 

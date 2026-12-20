@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
@@ -41,6 +42,17 @@ func filterPricingByUsableGroups(pricing []model.Pricing, usableGroup map[string
 
 func GetPricing(c *gin.Context) {
 	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
+	// Anonymous visitors inherit the catalog selected by the hostname. Logged-in
+	// users use the immutable account site written by authentication. Admins keep
+	// the full catalog for operations and must not be narrowed by their browser
+	// host.
+	if c.GetInt("role") >= common.RoleAdminUser {
+		userGroup = ""
+	} else if userGroup == "" {
+		if site := publicPricingSiteFromRequest(c); site != "" {
+			userGroup = pricingGroupForSite(site)
+		}
+	}
 	usableGroup := service.GetUserUsableGroups(userGroup)
 	pricing := filterPricingByUsableGroups(model.GetPricing(), usableGroup)
 	groupRatio := ratio_setting.GetGroupRatioCopy()
@@ -55,6 +67,17 @@ func GetPricing(c *gin.Context) {
 			}
 		}
 	}
+	if userGroup == "iplk" {
+		groupRatio = map[string]float64{"iplk": ratio_setting.GetGroupRatio("iplk")}
+		for index := range pricing {
+			pricing[index].BillingExpr = billing_setting.GetBillingExprForSite(
+				billing_setting.RealyuIPLKPricingSite,
+				pricing[index].ModelName,
+				pricing[index].BillingExpr,
+				groupRatio["iplk"],
+			)
+		}
+	}
 
 	c.JSON(200, gin.H{
 		"success":            true,
@@ -67,6 +90,18 @@ func GetPricing(c *gin.Context) {
 		"model_order":        service.BuildModelSquareOrder(pricing),
 		"pricing_version":    "a42d372ccf0b5dd13ecf71203521f9d2",
 	})
+}
+
+func publicPricingSiteFromRequest(c *gin.Context) string {
+	host := registrationSiteFromRequest(c)
+	switch host {
+	case "api.realyu.fun", "dian.realyu.fun", "iplk.realyu.fun", "computebolt.realyu.fun":
+		return "main"
+	case "iplk-api.realyu.fun":
+		return "iplk"
+	default:
+		return ""
+	}
 }
 
 type modelSquareUsage struct {

@@ -283,6 +283,13 @@ func pricingSiteFromRegistrationSite(registrationSite string) string {
 	return "main"
 }
 
+func pricingGroupForSite(pricingSite string) string {
+	if strings.EqualFold(strings.TrimSpace(pricingSite), "iplk") {
+		return "iplk"
+	}
+	return "default"
+}
+
 func normalizePricingSite(value string) (string, error) {
 	site := strings.ToLower(strings.TrimSpace(value))
 	if site == "" {
@@ -377,6 +384,7 @@ func Register(c *gin.Context) {
 		displayName = user.Username
 	}
 	registrationSite := registrationSiteFromRequest(c)
+	pricingSite := pricingSiteFromRegistrationSite(registrationSite)
 	cleanUser := model.User{
 		Username:         user.Username,
 		Password:         user.Password,
@@ -384,7 +392,8 @@ func Register(c *gin.Context) {
 		DisplayName:      displayName,
 		SignupSource:     "realyu_username",
 		RegistrationSite: registrationSite,
-		PricingSite:      pricingSiteFromRegistrationSite(registrationSite),
+		PricingSite:      pricingSite,
+		Group:            pricingGroupForSite(pricingSite),
 		InviterId:        inviterId,
 		Role:             common.RoleCommonUser, // 明确设置角色为普通用户
 	}
@@ -696,7 +705,7 @@ func GetUserModels(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	groups := service.GetUserUsableGroups(user.Group)
+	groups := service.GetUserUsableGroups(user.EffectiveGroup())
 	group := c.Query("group")
 	var groupsToQuery []string
 	switch {

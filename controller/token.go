@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
@@ -87,6 +88,28 @@ func getTokenRequestUserGroup(c *gin.Context) (string, error) {
 		return userGroup, nil
 	}
 	return model.GetUserGroup(c.GetInt("id"), false)
+}
+
+func validateTokenGroupForUser(c *gin.Context, group string) bool {
+	group = strings.ToLower(strings.TrimSpace(group))
+	if group == "" || group == "auto" {
+		return true
+	}
+	userCache, err := model.GetUserCache(c.GetInt("id"))
+	if err != nil {
+		common.ApiError(c, err)
+		return false
+	}
+	userGroup := userCache.EffectiveGroup()
+	if !userCache.IsGroupAllowed(group) {
+		common.ApiErrorT(c, "Token group {{group}} is unavailable or unauthorized", map[string]any{"group": group})
+		return false
+	}
+	if _, ok := service.GetUserUsableGroups(userGroup)[group]; !ok || !ratio_setting.ContainsGroupRatio(group) {
+		common.ApiErrorT(c, "Token group {{group}} is unavailable or unauthorized", map[string]any{"group": group})
+		return false
+	}
+	return true
 }
 
 func setTokenAutoGroups(c *gin.Context, token *model.Token, groups []string) bool {
@@ -338,6 +361,9 @@ func AddToken(c *gin.Context) {
 			return
 		}
 	} else {
+		if !validateTokenGroupForUser(c, token.Group) {
+			return
+		}
 		token.CrossGroupRetry = false
 		_ = token.SetAutoGroups(nil)
 	}
@@ -460,6 +486,9 @@ func UpdateToken(c *gin.Context) {
 			cleanToken.AllowUserQuotaQuery = *request.AllowUserQuotaQuery
 		}
 		cleanToken.Group = token.Group
+		if token.Group != "auto" && !validateTokenGroupForUser(c, token.Group) {
+			return
+		}
 		cleanToken.CrossGroupRetry = token.CrossGroupRetry
 		if token.Group != "auto" {
 			cleanToken.CrossGroupRetry = false

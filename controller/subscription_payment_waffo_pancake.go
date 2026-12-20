@@ -33,6 +33,15 @@ func SubscriptionRequestWaffoPancakePay(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	allowed, err := subscriptionPlanAllowedForUser(c.GetInt("id"), plan)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if !allowed {
+		common.ApiErrorStatus(c, http.StatusForbidden, common.NewMessage("Subscription plan is unavailable for this pricing site"))
+		return
+	}
 	if !plan.Enabled {
 		common.ApiErrorT(c, "Subscription plan is not enabled")
 		return

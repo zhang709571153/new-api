@@ -57,6 +57,7 @@ func workspaceResult(c *gin.Context, result any, err error, action string, targe
 			model.ErrWorkspaceAccess,
 			model.ErrWorkspaceExists,
 			model.ErrWorkspaceInvite,
+			model.ErrWorkspacePricingSiteMismatch,
 			model.ErrWorkspaceNotMember,
 			model.ErrWorkspaceOwnerStay,
 		} {

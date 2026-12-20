@@ -114,6 +114,16 @@ func TestGPT6AstraBuiltinBilling(t *testing.T) {
 	}
 }
 
+func TestIPLKSiteBillingExpressionOverridesAreBackendAuthoritative(t *testing.T) {
+	base := `tier("base", p * 19.2 + c * 96)`
+	expression := billing_setting.GetBillingExprForSite("iplk", "claude-fable-5-1", base, 0.2)
+	assert.Contains(t, expression, `p * 17.5`)
+	assert.Contains(t, expression, `c * 87.5`)
+	assert.NotEqual(t, base, expression)
+	assert.Equal(t, base, billing_setting.GetBillingExprForSite("main", "claude-fable-5-1", base, 0.2))
+	assert.Equal(t, base, billing_setting.GetBillingExprForSite("iplk", "unknown-model", base, 0.2))
+}
+
 func TestImageModelBuiltinPricesAndOverrides(t *testing.T) {
 	settings := config.GlobalConfig.Get("billing_setting").(*billing_setting.BillingSetting)
 	saved := *settings
