@@ -124,6 +124,13 @@ func TestIPLKSiteBillingExpressionOverridesAreBackendAuthoritative(t *testing.T)
 	assert.Equal(t, base, billing_setting.GetBillingExprForSite("iplk", "unknown-model", base, 0.2))
 }
 
+func TestIPLKSiteGeminiPricingUsesThe2Point4OfficialMultiplier(t *testing.T) {
+	assert.Contains(t, billing_setting.GetBillingExprForSite("iplk", "gemini-4-carbon", "", 0.2), `p * 4.8`)
+	assert.Contains(t, billing_setting.GetBillingExprForSite("iplk", "gemini-4-carbon", "", 0.2), `c * 24`)
+	assert.Contains(t, billing_setting.GetBillingExprForSite("iplk", "gemini-4-hydrogen", "", 0.2), `p * 1.8`)
+	assert.Contains(t, billing_setting.GetBillingExprForSite("iplk", "gemini-4-neon", "", 0.2), `p * 3.6`)
+}
+
 func TestImageModelBuiltinPricesAndOverrides(t *testing.T) {
 	settings := config.GlobalConfig.Get("billing_setting").(*billing_setting.BillingSetting)
 	saved := *settings
