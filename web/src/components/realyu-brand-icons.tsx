@@ -27,6 +27,8 @@ import {
   type SetupOsKey,
   WORKBUDDY_ICON_PATH,
 } from '@/lib/realyu-brand'
+import { resolveModelProvider } from '@/lib/model-provider'
+import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
 interface RealYuWordmarkProps {
@@ -291,6 +293,38 @@ export function ModelBrandIcon({
 }: ModelBrandIconProps) {
   const px = typeof size === 'number' ? `${size}px` : size
   const key = resolveSpecificIconKey(model, provider)
+
+  const modelProvider = resolveModelProvider(model || provider || '')
+  const directProviderIcons: Record<string, string> = {
+    wan: 'Wan',
+    midjourney: 'Midjourney',
+    pixverse: 'PixVerse.Color',
+    suno: 'Suno',
+    seedance: 'Doubao.Color',
+    seedream: 'Doubao.Color',
+    doubao: 'Doubao.Color',
+  }
+  const directLobeIcon =
+    modelProvider?.icon ??
+    directProviderIcons[provider?.trim().toLowerCase() ?? '']
+  if (
+    directLobeIcon &&
+    (directLobeIcon === 'Wan' ||
+      directLobeIcon === 'Midjourney' ||
+      directLobeIcon === 'PixVerse.Color' ||
+      directLobeIcon === 'Suno' ||
+      directLobeIcon === 'Doubao.Color')
+  ) {
+    return (
+      <span
+        aria-hidden='true'
+        style={{ width: px, height: px }}
+        className={cn('inline-flex shrink-0 items-center', className)}
+      >
+        {getLobeIcon(directLobeIcon, typeof size === 'number' ? size : 18)}
+      </span>
+    )
+  }
 
   if (key === 'gemini') {
     return (

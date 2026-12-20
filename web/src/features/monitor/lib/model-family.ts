@@ -79,18 +79,27 @@ const GEMINI_MODEL_ORDER = [
 ] as const
 
 const VIDEO_MODEL_ORDER = [
-  'seedance-2.5',
   'seedance-2.5-flash',
+  'seedance-2.5',
   'seedance-2.0',
   'seedance-2.0-fast',
   'seedance-2.0-mini',
-  'minimax-h3',
-  'kling-v4.0',
+  'seedream-5.5',
+  'happywan',
+  'happywan-prime',
   'wan3.0-video',
   'wan3.0-video-prime',
+  'minimax-h3',
+  'kling-v4.0',
+  'pixverse-v7',
+  'midjourney-v9',
+  'suno',
   'grok-imagine-video-1.5',
   'magi-2',
 ] as const
+
+const HIDDEN_AVAILABILITY_MODEL_PATTERN =
+  /^(?:yue2(?:-|$)|tele(?:-|$)|whisper(?:-|$)|gpt-5\.6-sol(?:-|$)|claude-(?:haiku-4-5(?:-20251001)?|fable-5-1)(?:-|$)|(?:gemini-)?nano-banana-2\.1(?:-|$))/i
 
 function normalizeModelSegment(modelName: string): string {
   return modelName.trim().toLowerCase().split('/').at(-1) ?? ''
@@ -99,6 +108,12 @@ function normalizeModelSegment(modelName: string): string {
 export function isRetiredCatalogModel(modelName: string): boolean {
   return /^(?:openai\/)?gpt[-_]5\.5(?:$|[-_])/.test(
     modelName.trim().toLowerCase()
+  )
+}
+
+export function isHiddenFromAvailability(modelName: string): boolean {
+  return HIDDEN_AVAILABILITY_MODEL_PATTERN.test(
+    normalizeModelSegment(modelName)
   )
 }
 
@@ -548,7 +563,13 @@ export function mergeCatalogAndPerfMetrics(
   for (const raw of options.catalogModels ?? []) {
     const modelName = typeof raw === 'string' ? raw : raw.model_name
     const vendorName = typeof raw === 'string' ? undefined : raw.vendor_name
-    if (!modelName || isRetiredCatalogModel(modelName)) continue
+    if (
+      !modelName ||
+      isRetiredCatalogModel(modelName) ||
+      isHiddenFromAvailability(modelName)
+    ) {
+      continue
+    }
     if (classifyMonitorBrand(modelName, vendorName) === 'gemini') {
       sawAnyGeminiInCatalog = true
     }
@@ -563,7 +584,13 @@ export function mergeCatalogAndPerfMetrics(
   }
 
   for (const perf of options.perfModels ?? []) {
-    if (!perf.model_name || perf.model_name === '__other__') continue
+    if (
+      !perf.model_name ||
+      perf.model_name === '__other__' ||
+      isHiddenFromAvailability(perf.model_name)
+    ) {
+      continue
+    }
     const group = ensureGroup(perf.model_name)
     if (!group) continue
     group.perfItems.push(perf)

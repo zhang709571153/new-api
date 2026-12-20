@@ -54,7 +54,7 @@ const NON_OPENAI_RELAY_PREFIX =
   /^(?:seedance|jimeng|doubao|minimax|hailuo|kling|vidu|wan\d*(?:[.-]|$)|wanx|magi(?:-|\d|$)|veo-|grok)/
 
 const VIDEO_MODEL_PATTERN =
-  /(?:^|[-_/])(?:seedance|kling|hailuo|vidu|veo|sora|wan\d|wanx|cogvideo|jimeng[-_]?video|minimax[-_]?video|luma|runway|pika|pixverse|hunyuan[-_]?video|magi)(?:[-_.\d]|$)/i
+  /(?:^|[-_/])(?:seedance|seedream|happywan|kling|hailuo|vidu|veo|sora|wan\d|wanx|cogvideo|jimeng[-_]?video|minimax[-_]?video|luma|runway|pika|pixverse|hunyuan[-_]?video|magi)(?:[-_.\d]|$)/i
 
 export function isVideoModelName(
   model?: string,

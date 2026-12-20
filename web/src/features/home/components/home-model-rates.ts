@@ -273,7 +273,7 @@ export function classifyHomeBrand(
     }
     if (seg.startsWith('kling')) return 'kling'
     if (seg.startsWith('minimax') || seg.startsWith('hailuo')) return 'minimax'
-    if (/^wan\d*(?:[.-]|$)|^wanx/.test(seg)) return 'wan'
+    if (/^(?:happywan|wan\d*(?:[.-]|$)|wanx)/.test(seg)) return 'wan'
     if (seg.startsWith('grok')) return 'grok'
     if (/^magi(?:-|\d|$)/.test(seg)) return 'magi'
     if (
@@ -695,6 +695,8 @@ const KNOWN_DISPLAY_TITLES: Record<string, string> = {
   'kling-v4.0': 'Kling 4.0',
   'wan3.0-video': 'Wan 3.0 Video',
   'wan3.0-video-prime': 'Wan 3.0 Video Prime',
+  happywan: 'HappyWan',
+  'happywan-prime': 'HappyWan Prime',
   'grok-imagine-video-1.5': 'Grok Imagine Video 1.5',
   'magi-2': 'MAGI-2',
 }

@@ -308,7 +308,69 @@ describe('mergeCatalogAndPerfMetrics & Gemini flat bucket aggregation', () => {
     expect(classifyMonitorBrand('gemini-nano-banana-3')).toBe('gemini')
     expect(classifyMonitorBrand('deepseek-v3.2')).toBe('deepseek')
     expect(classifyMonitorBrand('seedance-2.5')).toBe('video')
+    expect(classifyMonitorBrand('seedream-5.5')).toBe('video')
+    expect(classifyMonitorBrand('happywan-prime')).toBe('video')
     expect(classifyMonitorBrand('kling-v4.0')).toBe('video')
+  })
+
+  it('hides retired utility and duplicate catalog models while keeping the requested video families', () => {
+    const rows = mergeCatalogAndPerfMetrics({
+      catalogModels: [
+        'yue2',
+        'yue2-cover',
+        'tele-speech-asr',
+        'whisper-1',
+        'gpt-5.6-sol',
+        'claude-haiku-4-5-20251001',
+        'claude-fable-5-1',
+        'gemini-nano-banana-2.1',
+        'seedance-2.5-flash',
+        'seedance-2.5',
+        'seedream-5.5',
+        'happywan',
+        'happywan-prime',
+        'wan3.0-video',
+        'pixverse-v7',
+        'midjourney-v9',
+        'suno',
+      ],
+      perfModels: [],
+      windowKey: '90m',
+      referenceEndSec: WINDOW_END_TS,
+    })
+
+    const names = rows.map((row) => row.modelName)
+    expect(names).not.toEqual(
+      expect.arrayContaining([
+        'yue2',
+        'yue2-cover',
+        'tele-speech-asr',
+        'whisper-1',
+        'gpt-5.6-sol',
+        'claude-haiku-4-5-20251001',
+        'claude-fable-5-1',
+        'gemini-nano-banana-2.1',
+      ])
+    )
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'seedance-2.5-flash',
+        'seedance-2.5',
+        'seedream-5.5',
+        'happywan',
+        'happywan-prime',
+        'wan3.0-video',
+        'pixverse-v7',
+        'midjourney-v9',
+        'suno',
+      ])
+    )
+    expect(names.indexOf('seedance-2.5-flash')).toBeLessThan(
+      names.indexOf('seedream-5.5')
+    )
+    expect(names.indexOf('happywan')).toBeLessThan(
+      names.indexOf('wan3.0-video')
+    )
   })
 
   it('merges full /api/pricing catalog with grey tick bars even when /api/perf-metrics has 0 traffic', () => {
