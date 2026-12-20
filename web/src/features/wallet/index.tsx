@@ -116,10 +116,14 @@ export function Wallet(props: WalletProps) {
 
   // Calculate effective exchange rate - when display type is USD, use rate of 1
   const effectiveUsdExchangeRate = useMemo(() => {
-    return currency?.quotaDisplayType === 'USD'
+    return currency?.quotaDisplayType === 'USD' || topupInfo?.currency_baseline
       ? 1
       : currency?.usdExchangeRate || 1
-  }, [currency?.quotaDisplayType, currency?.usdExchangeRate])
+  }, [
+    currency?.quotaDisplayType,
+    currency?.usdExchangeRate,
+    topupInfo?.currency_baseline,
+  ])
   const {
     amount: paymentAmount,
     calculating,
