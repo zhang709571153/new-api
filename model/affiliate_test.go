@@ -173,3 +173,41 @@ func TestSubscriptionMerchantCompletionAccruesAffiliateOnce(t *testing.T) {
 	require.NoError(t, DB.Model(&AffiliateLedger{}).Where("source_order_type = ?", "subscription").Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 }
+
+func TestListAffiliateInviteesIncludesPendingUsersAndAggregatesRebates(t *testing.T) {
+	setupAffiliateLedgerTest(t)
+	inviter, invitee := createAffiliateTestUsers(t)
+	second := &User{
+		Id:        9103,
+		Username:  "affiliate-pending",
+		Email:     "pending@example.com",
+		InviterId: inviter.Id,
+		Status:    common.UserStatusEnabled,
+		CreatedAt: 101,
+	}
+	require.NoError(t, DB.Create(second).Error)
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", invitee.Id).Updates(map[string]any{
+		"email":      "invitee@example.com",
+		"created_at": 100,
+	}).Error)
+	require.NoError(t, DB.Create(&AffiliateLedger{
+		UserID:          inviter.Id,
+		SourceUserID:    invitee.Id,
+		Action:          AffiliateLedgerActionAccrue,
+		Amount:          250,
+		PaymentAmount:   70,
+		PaymentCurrency: "CNY",
+		CreatedAt:       200,
+	}).Error)
+
+	rows, err := ListAffiliateInvitees(inviter.Id)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	assert.Equal(t, second.Id, rows[0].UserID)
+	assert.Equal(t, invitee.Id, rows[1].UserID)
+	assert.Equal(t, "in***@example.com", rows[1].Email)
+	assert.Equal(t, 1, rows[1].RebateCount)
+	assert.Equal(t, float64(70), rows[1].TotalPaidAmount)
+	assert.Equal(t, "CNY", rows[1].TotalPaidCurrency)
+	assert.Equal(t, 250, rows[1].TotalRebate)
+}
