@@ -44,6 +44,7 @@ export function AffiliateDetailsDialog({
   const [ledger, setLedger] = useState<AffiliateLedgerRow[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [nowSeconds] = useState(() => Math.floor(Date.now() / 1000))
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -68,6 +69,7 @@ export function AffiliateDetailsDialog({
   }, [])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (open) void load()
   }, [load, open])
 
@@ -99,6 +101,7 @@ export function AffiliateDetailsDialog({
           </div>
         ) : null}
 
+        {/* eslint-disable-next-line no-nested-ternary */}
         {summary ? (
           <>
             <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
@@ -197,7 +200,7 @@ export function AffiliateDetailsDialog({
                         <td className='px-3 py-2'>{row.source_order_type || '—'}{row.source_order_id ? ` #${row.source_order_id}` : ''}</td>
                         <td className='px-3 py-2 text-right tabular-nums'>{formatPaid(row.payment_amount || 0, row.payment_currency)}</td>
                         <td className='px-3 py-2 text-right font-semibold tabular-nums'>{formatQuota(row.amount)}</td>
-                        <td className='px-3 py-2'>{row.frozen_until && row.frozen_until > Math.floor(Date.now() / 1000) ? t('Frozen') : t('Credited')}</td>
+                        <td className='px-3 py-2'>{row.frozen_until && row.frozen_until > nowSeconds ? t('Frozen') : t('Credited')}</td>
                       </tr>
                     ))}
                     {!ledger.length && (

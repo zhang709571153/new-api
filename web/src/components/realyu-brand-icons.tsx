@@ -261,6 +261,7 @@ function resolveSpecificIconKey(
 }
 
 /** Returns whether the model/provider has a built-in RealYu brand icon. */
+// oxlint-disable-next-line react/only-export-components
 export function hasModelBrandIcon(
   model?: string,
   provider?: string

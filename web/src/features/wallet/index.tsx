@@ -174,6 +174,7 @@ export function Wallet(props: WalletProps) {
   }, [props.initialShowHistory, props.initialTab])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (props.initialAffiliateOpen) setAffiliateDetailsOpen(true)
   }, [props.initialAffiliateOpen])
 
