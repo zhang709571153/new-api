@@ -71,7 +71,9 @@ import { useUpdateOption } from '../hooks/use-update-option'
 
 type Announcement = {
   id: number
+  title?: string
   content: string
+  legacyContent?: string
   publishDate: string
   type: 'default' | 'ongoing' | 'success' | 'warning' | 'error'
   extra?: string
@@ -256,7 +258,18 @@ export function AnnouncementsSection({
     if (editingAnnouncement) {
       setAnnouncements((prev) =>
         prev.map((item) =>
-          item.id === editingAnnouncement.id ? { ...item, ...values } : item
+          item.id === editingAnnouncement.id
+            ? {
+                ...item,
+                ...values,
+                // The full historical body is only a read-only compatibility
+                // field. Once an admin edits the validator-safe preview, drop
+                // the old body so the dashboard cannot display stale content.
+                ...(values.content !== item.content
+                  ? { legacyContent: undefined }
+                  : {}),
+              }
+            : item
         )
       )
       toast.success(t('Announcement updated. Click "Save Settings" to apply.'))

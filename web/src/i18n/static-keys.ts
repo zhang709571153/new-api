@@ -19,6 +19,13 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  // Native permission catalog for the team facade.
+  'View team usage',
+  'View member allowances and usage',
+  'Add team members',
+  'Create API-only members and personal API keys',
+
+  // Model pricing categories and price adjustments.
   'Generic / Gemini',
   'GPT',
   'Cache reads',
@@ -292,7 +299,6 @@ export const STATIC_I18N_KEYS = [
   'Deleted',
   'User created successfully',
   'User updated successfully',
-  'User updated successfully',
   'Failed to load users',
   'Failed to search users',
   'Failed to create user',
@@ -302,9 +308,7 @@ export const STATIC_I18N_KEYS = [
 
   // Redemption codes
   'Unused',
-  'Disabled',
   'Used',
-  'Expired',
   'Redemption code(s) created successfully',
   'Redemption code updated successfully',
   'Redemption code deleted successfully',
@@ -490,7 +494,6 @@ export const STATIC_I18N_KEYS = [
   'Subscription First',
   'Subscription Only',
   'No Active',
-  'No Reset',
   'Remaining',
   'Received',
   'Payment initiated',
@@ -626,7 +629,6 @@ export const STATIC_I18N_KEYS = [
   'Please select a subscription plan',
   'Added successfully',
   'Has been invalidated',
-  'Deleted',
   'Validity',
   'Actions',
 
@@ -721,7 +723,6 @@ export const STATIC_I18N_KEYS = [
   'OpenAI Models route is required to enable upstream model checks',
 
   // Dashboard flow stages (labels/descriptions passed to t at runtime)
-  'User',
   'Node',
   'Token',
   'Group',
@@ -934,4 +935,13 @@ export const STATIC_I18N_KEYS = [
   'Channel priorities changed. Refresh and try again.',
   'Invalid channel priority move',
   'Channel priority is outside the sortable range',
+  // Public /monitor model availability windows, family tabs, and status legend.
+  '1h',
+  '6h',
+  '24h',
+  '72h',
+  'Video & Image',
+  'Operational',
+  'Degraded',
+  'Outage',
 ] as const

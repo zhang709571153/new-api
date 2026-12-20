@@ -50,7 +50,11 @@ export function ApiKeyGroupCell(props: ApiKeyGroupCellProps) {
       <TruncatedCell
         className={isMobile ? 'w-full' : 'max-w-50'}
         tabIndex={0}
-        tooltipContent={group || t('Follow user group')}
+        tooltipContent={
+          group === 'default'
+            ? t('Default Group')
+            : group || t('Follow user group')
+        }
         tooltipClassName='break-all'
       >
         <GroupBadge

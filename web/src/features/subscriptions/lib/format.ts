@@ -19,8 +19,137 @@ For commercial licensing, please contact support@quantumnous.com
 import type { TFunction } from 'i18next'
 
 import dayjs from '@/lib/dayjs'
+import {
+  DEFAULT_CURRENCY_CONFIG,
+  type CurrencyConfig,
+} from '@/stores/system-config-store'
 
 import type { SubscriptionPlan } from '../types'
+
+export type PlanFundingScope = 'personal' | 'team'
+export type PlanCurrency = 'USD' | 'CNY'
+
+export interface PlanValueSummary {
+  costLabel: string
+  baseLabel: string
+  savePercent: number
+  ratio: number
+}
+
+export function normalizePlanFundingScope(
+  scope?: string | null
+): PlanFundingScope {
+  return scope === 'team' ? 'team' : 'personal'
+}
+
+export function normalizePlanCurrency(currency?: string | null): PlanCurrency {
+  return currency?.trim().toUpperCase() === 'CNY' ? 'CNY' : 'USD'
+}
+
+export function formatPlanPrice(
+  priceAmount: number | null | undefined,
+  currency?: string | null
+): string {
+  const symbol = normalizePlanCurrency(currency) === 'CNY' ? '¥' : '$'
+  const numeric = Number(priceAmount || 0)
+  const safeValue = Number.isFinite(numeric) ? numeric : 0
+  return `${symbol}${safeValue.toFixed(2)}`
+}
+
+export function calculatePlanBalanceQuota(
+  plan: Pick<SubscriptionPlan, 'price_amount' | 'currency'>,
+  currencyConfig?: Partial<CurrencyConfig> | null
+): number {
+  const quotaPerUnit =
+    currencyConfig?.quotaPerUnit && currencyConfig.quotaPerUnit > 0
+      ? currencyConfig.quotaPerUnit
+      : DEFAULT_CURRENCY_CONFIG.quotaPerUnit
+  const price = Math.max(0, Number(plan.price_amount || 0))
+  if (!Number.isFinite(price) || price <= 0) {
+    return 0
+  }
+  if (normalizePlanCurrency(plan.currency) === 'CNY') {
+    const cnyRate =
+      currencyConfig?.usdExchangeRate && currencyConfig.usdExchangeRate > 0
+        ? currencyConfig.usdExchangeRate
+        : 1
+    return Math.max(0, Math.ceil((price / cnyRate) * quotaPerUnit))
+  }
+  return Math.max(0, Math.ceil(price * quotaPerUnit))
+}
+
+export function calculatePlanValueSummary(
+  plan: Pick<SubscriptionPlan, 'price_amount' | 'currency' | 'total_amount'>,
+  currencyConfig?: Partial<CurrencyConfig> | null
+): PlanValueSummary | null {
+  const totalQuota = Number(plan.total_amount || 0)
+  const priceAmount = Number(plan.price_amount || 0)
+  if (
+    !Number.isFinite(totalQuota) ||
+    totalQuota <= 0 ||
+    !Number.isFinite(priceAmount) ||
+    priceAmount <= 0
+  ) {
+    return null
+  }
+
+  const quotaPerUnit =
+    currencyConfig?.quotaPerUnit && currencyConfig.quotaPerUnit > 0
+      ? currencyConfig.quotaPerUnit
+      : DEFAULT_CURRENCY_CONFIG.quotaPerUnit
+  const totalUSD = totalQuota / quotaPerUnit
+  const planCurrency = normalizePlanCurrency(plan.currency)
+  const displayType = currencyConfig?.quotaDisplayType || 'USD'
+  const cnyRate =
+    currencyConfig?.usdExchangeRate && currencyConfig.usdExchangeRate > 0
+      ? currencyConfig.usdExchangeRate
+      : 0
+
+  let paidValue = priceAmount
+  let allowanceValue = totalUSD
+  let symbol = '$'
+
+  if (planCurrency === 'CNY') {
+    let effectiveCnyRate = 0
+    if (displayType === 'CNY') {
+      effectiveCnyRate = cnyRate
+    } else if (cnyRate > 1) {
+      effectiveCnyRate = cnyRate
+    }
+    if (effectiveCnyRate <= 0) {
+      return null
+    }
+    paidValue = priceAmount
+    allowanceValue = totalUSD * effectiveCnyRate
+    symbol = '¥'
+  } else if (displayType === 'CNY' && cnyRate > 0) {
+    paidValue = priceAmount * cnyRate
+    allowanceValue = totalUSD * cnyRate
+    symbol = '¥'
+  }
+
+  const ratio = paidValue / allowanceValue
+  if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 0.995) {
+    return null
+  }
+
+  const rawCostPer100 = ratio * 100
+  const costText =
+    rawCostPer100 >= 10
+      ? rawCostPer100.toFixed(1).replace(/\.0$/, '')
+      : rawCostPer100.toFixed(2).replace(/\.?0+$/, '')
+  if (!costText || costText === '0') {
+    return null
+  }
+
+  const savePercent = Math.max(1, Math.min(99, Math.round((1 - ratio) * 100)))
+  return {
+    costLabel: `${symbol}${costText}`,
+    baseLabel: `${symbol}100`,
+    savePercent,
+    ratio,
+  }
+}
 
 export function formatDuration(
   plan: Partial<SubscriptionPlan>,

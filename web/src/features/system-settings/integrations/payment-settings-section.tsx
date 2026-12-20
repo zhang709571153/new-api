@@ -114,6 +114,7 @@ const paymentSchema = z.object({
   EpayId: z.string(),
   EpayKey: z.string(),
   EpaySignType: z.string(),
+  EpayCompatibilityMode: z.string(),
   EpayMerchantPrivateKey: z.string(),
   EpayPlatformPublicKey: z.string(),
   Price: z.coerce.number().min(0),
@@ -436,6 +437,7 @@ export function PaymentSettingsSection({
       EpayId: values.EpayId.trim(),
       EpayKey: values.EpayKey.trim(),
       EpaySignType: values.EpaySignType,
+      EpayCompatibilityMode: values.EpayCompatibilityMode.trim().toLowerCase(),
       EpayMerchantPrivateKey: values.EpayMerchantPrivateKey.trim(),
       EpayPlatformPublicKey: values.EpayPlatformPublicKey.trim(),
       Price: values.Price,
@@ -481,6 +483,8 @@ export function PaymentSettingsSection({
       EpayId: initialRef.current.EpayId.trim(),
       EpayKey: initialRef.current.EpayKey.trim(),
       EpaySignType: initialRef.current.EpaySignType,
+      EpayCompatibilityMode:
+        initialRef.current.EpayCompatibilityMode.trim().toLowerCase(),
       EpayMerchantPrivateKey: initialRef.current.EpayMerchantPrivateKey.trim(),
       EpayPlatformPublicKey: initialRef.current.EpayPlatformPublicKey.trim(),
       Price: initialRef.current.Price,
@@ -562,6 +566,13 @@ export function PaymentSettingsSection({
       updates.push({
         key: 'payment_setting.epay_sign_type',
         value: sanitized.EpaySignType,
+      })
+    }
+
+    if (sanitized.EpayCompatibilityMode !== initial.EpayCompatibilityMode) {
+      updates.push({
+        key: 'payment_setting.epay_compatibility_mode',
+        value: sanitized.EpayCompatibilityMode,
       })
     }
 
@@ -1302,6 +1313,46 @@ export function PaymentSettingsSection({
                         <FormDescription>
                           {t(
                             'Use the same signature type as in your Epay merchant console'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='EpayCompatibilityMode'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Epay compatibility mode')}</FormLabel>
+                        <Select
+                          items={[
+                            { value: 'generic', label: t('Generic Epay') },
+                            { value: 'zpay', label: 'ZPay' },
+                          ]}
+                          value={field.value || 'generic'}
+                          onValueChange={(value) =>
+                            field.onChange(value === 'generic' ? '' : value)
+                          }
+                        >
+                          <FormControl>
+                            <SelectTrigger className='w-full'>
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent alignItemWithTrigger={false}>
+                            <SelectGroup>
+                              <SelectItem value='generic'>
+                                {t('Generic Epay')}
+                              </SelectItem>
+                              <SelectItem value='zpay'>ZPay</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>
+                          {t(
+                            'Choose ZPay only when the endpoint is the verified ZPay gateway and the merchant uses MD5.'
                           )}
                         </FormDescription>
                         <FormMessage />

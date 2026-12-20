@@ -18,13 +18,16 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
-  Box,
+  BarChart3,
+  BookOpen,
   ClipboardList,
   CreditCard,
-  FileText,
   FlaskConical,
+  FolderKanban,
+  Globe,
   Key,
   LayoutDashboard,
+  LayoutGrid,
   ListTodo,
   MessageSquare,
   PlugZap,
@@ -32,32 +35,214 @@ import {
   ServerCog,
   Settings,
   ShieldCheck,
+  Tag,
   Ticket,
   User,
   Users,
-  Wallet,
   Workflow,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { SidebarBadges, SidebarData } from '@/components/layout/types'
+import type {
+  NavCollapsible,
+  SidebarBadges,
+  SidebarData,
+} from '@/components/layout/types'
+import { hasPermission } from '@/lib/admin-permissions'
 import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 /**
  * Root navigation groups for the application sidebar.
  *
- * These are shown when the URL does not match any nested sidebar view
- * registered in `layout/lib/sidebar-view-registry.ts`.
+ * Follows the exact Sub2API left-sidebar structure and item ordering:
+ * 1. `平台管理` (`Platform Management`, admin/root only — placed at top for admins)
+ * 2. `我的账户` (`My Account`, visible to all signed-in users)
  */
 export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   const { t } = useTranslation()
+  const userRole = useAuthStore((state) => state.auth.user?.role)
+  const canReadTeams = useAuthStore((state) => {
+    const currentUser = state.auth.user
+    if (!currentUser) return false
+    if (
+      currentUser.role >= ROLE.ADMIN &&
+      !currentUser.permissions?.admin_permissions
+    ) {
+      return true
+    }
+    return hasPermission(currentUser, 'team', 'read')
+  })
+  const isSuperAdmin =
+    userRole === undefined ? true : userRole >= ROLE.SUPER_ADMIN
+
+  const advancedSubItems: NavCollapsible['items'] = [
+    {
+      title: t('Audit Logs'),
+      url: '/usage-logs/audit',
+      icon: ClipboardList,
+    },
+    ...(isSuperAdmin
+      ? [
+          {
+            title: t('Auto Groups'),
+            url: '/system-settings/billing/group-pricing',
+            activeUrls: ['/auto-groups'],
+            icon: FolderKanban,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
+            title: t('Task Plugins'),
+            url: '/task-plugins',
+            icon: PlugZap,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
+            title: t('Request Processing'),
+            url: '/request-processing',
+            icon: Workflow,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
+            title: t('Performance Metrics'),
+            url: '/system-settings/operations/alerts',
+            activeUrls: ['/performance-metrics'],
+            icon: Activity,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
+            title: t('System Settings'),
+            url: '/system-settings/site/system-info',
+            activeUrls: ['/system-settings', '/system-settings/site'],
+            icon: Settings,
+            requiredRole: ROLE.SUPER_ADMIN,
+            // Model pricing lives in System Settings.
+            badge: badges.modelPricing,
+          },
+          {
+            title: t('System Info'),
+            url: '/system-info',
+            icon: ServerCog,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+        ]
+      : []),
+  ]
 
   return {
     navGroups: [
       {
-        id: 'chat',
-        title: t('Chat'),
+        id: 'admin',
+        title: t('Platform Management'),
         items: [
+          {
+            title: t('Operations Overview'),
+            url: '/dashboard/models',
+            icon: LayoutDashboard,
+          },
+          {
+            title: t('All Usage Logs'),
+            url: '/usage-logs/common',
+            inactiveUrls: ['/usage-logs/common?scope=self'],
+            icon: BarChart3,
+          },
+          {
+            title: t('Task Logs'),
+            url: '/usage-logs/task',
+            activeUrls: ['/usage-logs/drawing'],
+            configUrls: ['/usage-logs/drawing', '/usage-logs/task'],
+            icon: ListTodo,
+          },
+          {
+            title: t('User Management'),
+            url: '/users',
+            icon: Users,
+          },
+          ...(canReadTeams
+            ? [
+                {
+                  title: t('Team Management'),
+                  url: '/supplier',
+                  icon: Users,
+                },
+              ]
+            : []),
+          {
+            title: t('Upstream Accounts'),
+            url: '/channels',
+            icon: Globe,
+          },
+          {
+            title: t('Models & Pricing'),
+            url: '/models/metadata',
+            activeUrls: ['/models', '/models/vendors', '/models/deployments'],
+            icon: Tag,
+          },
+          {
+            title: t('Subscription Plans'),
+            url: '/subscriptions',
+            icon: CreditCard,
+          },
+          {
+            title: t('Redemption Codes'),
+            url: '/redemption-codes',
+            icon: Ticket,
+          },
+          {
+            title: t('Advanced & Diagnostics'),
+            icon: Settings,
+            items: advancedSubItems,
+          },
+        ],
+      },
+      {
+        id: 'account',
+        title: t('My Account'),
+        items: [
+          {
+            title: t('Workspace'),
+            url: '/dashboard/overview',
+            activeUrls: ['/dashboard'],
+            icon: LayoutGrid,
+          },
+          {
+            title: t('Documentation'),
+            url: '/docs',
+            icon: BookOpen,
+          },
+          {
+            title: t('Usage Records'),
+            url: '/usage',
+            activeUrls: ['/usage-logs/common?scope=self'],
+            configUrls: ['/usage', '/usage-logs/common'],
+            icon: BarChart3,
+          },
+          {
+            title: t('Top Up'),
+            url: '/wallet',
+            activeUrls: ['/purchase', '/orders'],
+            icon: CreditCard,
+          },
+          {
+            title: t('Model Price Card'),
+            url: '/pricing',
+            icon: Tag,
+          },
+          {
+            title: t('My Team'),
+            url: '/team',
+            icon: Users,
+          },
+          {
+            title: t('API Keys'),
+            url: '/keys',
+            icon: Key,
+          },
+          {
+            title: t('Model Availability'),
+            url: '/monitor',
+            icon: Radio,
+          },
           {
             title: t('Playground'),
             url: '/playground',
@@ -68,55 +253,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             icon: MessageSquare,
             type: 'chat-presets',
           },
-        ],
-      },
-      {
-        id: 'general',
-        title: t('General'),
-        items: [
-          {
-            title: t('Overview'),
-            url: '/dashboard/overview',
-            icon: Activity,
-          },
-          {
-            title: t('Dashboard'),
-            url: '/dashboard/models',
-            icon: LayoutDashboard,
-          },
-          {
-            title: t('API Keys'),
-            url: '/keys',
-            icon: Key,
-          },
-          {
-            title: t('Usage Logs'),
-            url: '/usage-logs/common',
-            icon: FileText,
-          },
-          {
-            title: t('Audit Logs'),
-            url: '/usage-logs/audit',
-            icon: ClipboardList,
-          },
-          {
-            title: t('Task Logs'),
-            url: '/usage-logs/task',
-            activeUrls: ['/usage-logs/drawing'],
-            configUrls: ['/usage-logs/drawing', '/usage-logs/task'],
-            icon: ListTodo,
-          },
-        ],
-      },
-      {
-        id: 'personal',
-        title: t('Personal'),
-        items: [
-          {
-            title: t('Wallet'),
-            url: '/wallet',
-            icon: Wallet,
-          },
           {
             title: t('Profile'),
             url: '/profile',
@@ -126,64 +262,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             title: t('Security & Access'),
             url: '/security',
             icon: ShieldCheck,
-          },
-        ],
-      },
-      {
-        id: 'admin',
-        title: t('Admin'),
-        items: [
-          {
-            title: t('Channels'),
-            url: '/channels',
-            icon: Radio,
-          },
-          {
-            title: t('Models'),
-            url: '/models/metadata',
-            icon: Box,
-          },
-          {
-            title: t('Users'),
-            url: '/users',
-            icon: Users,
-          },
-          {
-            title: t('Redemption Codes'),
-            url: '/redemption-codes',
-            icon: Ticket,
-          },
-          {
-            title: t('Subscriptions'),
-            url: '/subscriptions',
-            icon: CreditCard,
-          },
-          {
-            title: t('System Info'),
-            url: '/system-info',
-            icon: ServerCog,
-            requiredRole: ROLE.SUPER_ADMIN,
-          },
-          {
-            title: t('Plugins'),
-            url: '/task-plugins',
-            icon: PlugZap,
-            requiredRole: ROLE.SUPER_ADMIN,
-          },
-          {
-            title: t('Request processing'),
-            url: '/request-processing',
-            icon: Workflow,
-            requiredRole: ROLE.SUPER_ADMIN,
-          },
-          {
-            title: t('System Settings'),
-            url: '/system-settings/site',
-            activeUrls: ['/system-settings'],
-            icon: Settings,
-            requiredRole: ROLE.SUPER_ADMIN,
-            // Model pricing lives in System Settings.
-            badge: badges.modelPricing,
           },
         ],
       },

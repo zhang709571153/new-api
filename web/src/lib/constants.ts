@@ -20,9 +20,14 @@ For commercial licensing, please contact support@quantumnous.com
  * Application-wide constants
  */
 
-// System Configuration Defaults
-export const DEFAULT_SYSTEM_NAME = 'New API'
-export const DEFAULT_LOGO = '/logo.png'
+// System configuration defaults follow the current mirror host so the first
+// paint has the correct identity before /api/status finishes loading.
+import { getSiteBrand } from './site-brand'
+
+const DEFAULT_SITE_BRAND = getSiteBrand()
+export const DEFAULT_SYSTEM_NAME = DEFAULT_SITE_BRAND.name
+export const DEFAULT_LOGO = DEFAULT_SITE_BRAND.logo
+export const DEFAULT_FAVICON = DEFAULT_SITE_BRAND.favicon
 
 // LocalStorage Keys
 export const STORAGE_KEYS = {

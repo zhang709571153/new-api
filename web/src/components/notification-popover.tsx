@@ -40,16 +40,20 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { getAnnouncementContent } from '@/lib/announcements'
 import { getAnnouncementColorClass } from '@/lib/colors'
 import { formatDateTimeObject } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 interface AnnouncementItem {
   id?: number | string
+  title?: string
   type?: string
   content?: string
+  legacyContent?: string
   extra?: string
   publishDate?: string | Date
+  endsAt?: string
 }
 
 interface NotificationPopoverProps {
@@ -259,8 +263,16 @@ function AnnouncementsContent({
                 <div className='flex items-start gap-3'>
                   <AnnouncementDot type={item.type} />
                   <div className='flex min-w-0 flex-1 flex-col gap-2'>
+                    {item.title ? (
+                      <div className='mb-1 text-sm font-medium'>
+                        {item.title}
+                      </div>
+                    ) : null}
                     <div className='text-sm'>
-                      <RichContent breaks content={item.content || ''} />
+                      <RichContent
+                        breaks
+                        content={getAnnouncementContent(item)}
+                      />
                     </div>
 
                     {item.extra ? (

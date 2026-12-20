@@ -23,7 +23,10 @@ import { useTranslation } from 'react-i18next'
 import { HtmlContent } from '@/components/html-content'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 import { cn } from '@/lib/utils'
+
+import { HeaderLogo } from './header-logo'
 
 interface FooterLink {
   text: string
@@ -48,6 +51,7 @@ const NEW_API_FOOTER_ATTRIBUTION_KEY = [
   'new' + 'api',
   'projectAttributionSuffix',
 ].join('.')
+const CURRENT_YEAR = new Date().getFullYear()
 
 function FooterLinkItem(props: { link: FooterLink }) {
   const { t } = useTranslation()
@@ -158,12 +162,8 @@ export function Footer(props: FooterProps) {
     footerHtml,
     demoSiteEnabled,
   } = useSystemConfig()
-
-  const displayLogo = systemLogo || props.logo || '/logo.png'
-  const displayName = systemName || props.name || 'New API'
-  const isDemoSiteMode = Boolean(demoSiteEnabled)
-  const currentYear = new Date().getFullYear()
-
+  const displayLogo = systemLogo || props.logo || DEFAULT_LOGO
+  const displayName = systemName || props.name || DEFAULT_SYSTEM_NAME
   const fallbackColumns = useMemo<FooterColumnProps[]>(
     () => [
       {
@@ -220,90 +220,59 @@ export function Footer(props: FooterProps) {
     ],
     [t]
   )
-
   const displayColumns = props.columns ?? fallbackColumns
-
-  if (footerHtml) {
-    return (
-      <footer
-        className={cn(
-          'border-border/40 relative z-10 border-t',
-          props.className
-        )}
-      >
-        <div className='mx-auto w-full max-w-6xl px-6 py-5'>
-          <div className='bg-muted/20 border-border/50 flex flex-col items-center justify-between gap-4 rounded-2xl border px-4 py-4 backdrop-blur-sm sm:flex-row sm:px-5'>
-            <HtmlContent
-              variant='embedded'
-              content={footerHtml}
-              className='custom-footer text-muted-foreground min-w-0 text-center text-sm sm:text-left'
-            />
-            <div className='border-border/60 text-muted-foreground/45 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t pt-4 text-xs sm:w-auto sm:justify-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5'>
-              <LegalLinks />
-              <ProjectAttribution currentYear={currentYear} inline />
-            </div>
-          </div>
-        </div>
-      </footer>
-    )
-  }
 
   return (
     <footer
-      className={cn('border-border/40 relative z-10 border-t', props.className)}
+      className={cn('border-border/40 relative border-t', props.className)}
     >
-      <div className='mx-auto max-w-6xl px-6 py-12 md:py-16'>
-        <div className='flex flex-col justify-between gap-10 md:flex-row md:gap-16'>
-          {/* Brand column */}
-          <div className='shrink-0'>
-            <Link to='/' className='group flex items-center gap-2.5'>
-              <img
+      <div className='mx-auto flex max-w-6xl flex-col gap-6 px-6 py-6'>
+        <div className='flex flex-wrap items-center justify-between gap-4'>
+          {footerHtml ? (
+            <HtmlContent
+              variant='embedded'
+              content={footerHtml}
+              className='custom-footer text-muted-foreground min-w-0 text-sm'
+            />
+          ) : (
+            <Link
+              to='/'
+              aria-label={displayName}
+              className='flex items-center gap-2.5'
+            >
+              <HeaderLogo
                 src={displayLogo}
                 alt={displayName}
-                className='size-7 rounded-lg object-contain'
+                loading={false}
+                logoLoaded
               />
-              <span className='text-sm font-semibold tracking-tight'>
-                {displayName}
-              </span>
             </Link>
-            <p className='text-muted-foreground/60 mt-3 max-w-[200px] text-xs leading-relaxed'>
-              {t('Powerful API Management Platform')}
-            </p>
-          </div>
-
-          {/* Links columns */}
-          {isDemoSiteMode && (
-            <div className='grid grid-cols-3 gap-8 md:gap-16'>
-              {displayColumns.map((column) => (
-                <div key={column.title}>
-                  <p className='text-muted-foreground/50 mb-3 text-xs font-medium tracking-wider uppercase'>
-                    {t(column.title)}
-                  </p>
-                  <ul className='space-y-2.5'>
-                    {column.links.map((link) => (
-                      <li key={link.href}>
-                        <FooterLinkItem link={link} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
           )}
-        </div>
-
-        {/* Copyright + optional legal links inline on the left, project
-            attribution on the right; wraps on narrow screens. */}
-        <div className='border-border/30 mt-12 flex flex-col items-center justify-between gap-x-3 gap-y-2 border-t pt-6 sm:flex-row'>
-          <div className='text-muted-foreground/40 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs sm:justify-start'>
+          <div className='text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-2 text-xs'>
             <span>
-              &copy; {currentYear} {displayName}.{' '}
+              &copy; {CURRENT_YEAR} {displayName}.{' '}
               {props.copyright ?? t('footer.defaultCopyright')}
             </span>
             <LegalLinks leadingSeparator />
+            <ProjectAttribution currentYear={CURRENT_YEAR} inline />
           </div>
-          <ProjectAttribution currentYear={currentYear} />
         </div>
+        {demoSiteEnabled && displayColumns.length > 0 && (
+          <div className='grid gap-6 sm:grid-cols-3'>
+            {displayColumns.map((column) => (
+              <div key={column.title} className='flex flex-col gap-3'>
+                <p className='text-sm font-medium'>{t(column.title)}</p>
+                <ul className='flex flex-col gap-2'>
+                  {column.links.map((link) => (
+                    <li key={link.href}>
+                      <FooterLinkItem link={link} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </footer>
   )

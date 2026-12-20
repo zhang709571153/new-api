@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CalendarClock, CreditCard, RefreshCw, Settings2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useForm, type Resolver } from 'react-hook-form'
+import { useForm, useWatch, type Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -73,7 +73,13 @@ import {
   createWaffoPancakeSubscriptionProduct,
   listWaffoPancakeSubscriptionProductOptions,
 } from '../api'
-import { getDurationUnitOptions, getResetPeriodOptions } from '../constants'
+import {
+  getDurationUnitOptions,
+  getFundingScopeOptions,
+  getResetPeriodOptions,
+  PLAN_CURRENCIES,
+  TEAM_SEAT_PRESETS,
+} from '../constants'
 import {
   getPlanFormSchema,
   PLAN_FORM_DEFAULTS,
@@ -150,11 +156,27 @@ export function SubscriptionsMutateDrawer({
     }
   }, [open, currentRow, form])
 
-  const durationUnit = form.watch('duration_unit')
-  const resetPeriod = form.watch('quota_reset_period')
+  const durationUnit = useWatch({
+    control: form.control,
+    name: 'duration_unit',
+  })
+  const resetPeriod = useWatch({
+    control: form.control,
+    name: 'quota_reset_period',
+  })
+  const fundingScope = useWatch({
+    control: form.control,
+    name: 'funding_scope',
+  })
   // Gate "+ Create on Pancake" on the same checks the mint handler runs.
-  const watchedTitle = form.watch('title')
-  const watchedPrice = form.watch('price_amount')
+  const watchedTitle = useWatch({
+    control: form.control,
+    name: 'title',
+  })
+  const watchedPrice = useWatch({
+    control: form.control,
+    name: 'price_amount',
+  })
   const pancakeCreateReady =
     typeof watchedTitle === 'string' &&
     watchedTitle.trim().length > 0 &&
@@ -261,6 +283,7 @@ export function SubscriptionsMutateDrawer({
 
   const durationUnitOpts = getDurationUnitOptions(t)
   const resetPeriodOpts = getResetPeriodOptions(t)
+  const fundingScopeOpts = getFundingScopeOptions(t)
 
   return (
     <Sheet
@@ -363,6 +386,156 @@ export function SubscriptionsMutateDrawer({
 
                 <FormField
                   control={form.control}
+                  name='currency'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('Currency')}</FormLabel>
+                      <Select
+                        items={PLAN_CURRENCIES.map((code) => ({
+                          value: code,
+                          label: code,
+                        }))}
+                        onValueChange={field.onChange}
+                        value={field.value}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent alignItemWithTrigger={false}>
+                          <SelectGroup>
+                            {PLAN_CURRENCIES.map((code) => (
+                              <SelectItem key={code} value={code}>
+                                {code}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        {t(
+                          'Billing currency for direct checkout and price display.'
+                        )}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                <FormField
+                  control={form.control}
+                  name='funding_scope'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('Funding Scope')}</FormLabel>
+                      <Select
+                        items={fundingScopeOpts}
+                        onValueChange={(next) => {
+                          if (!next) return
+                          field.onChange(next)
+                          if (
+                            next === 'team' &&
+                            Number(form.getValues('seat_limit') || 0) < 1
+                          ) {
+                            form.setValue('seat_limit', 5, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            })
+                          } else if (next === 'personal') {
+                            form.setValue('seat_limit', 0, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            })
+                          }
+                        }}
+                        value={field.value}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent alignItemWithTrigger={false}>
+                          <SelectGroup>
+                            {fundingScopeOpts.map((opt) => (
+                              <SelectItem key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        {t(
+                          'Personal plans credit the buyer directly; team plans create a shared team subscription.'
+                        )}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {fundingScope === 'team' && (
+                  <FormField
+                    control={form.control}
+                    name='seat_limit'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Seat Limit')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type='number'
+                            min={1}
+                            max={1000}
+                            step={1}
+                            onChange={(e) => {
+                              const parsed = Number.parseInt(e.target.value, 10)
+                              field.onChange(Number.isNaN(parsed) ? 0 : parsed)
+                            }}
+                          />
+                        </FormControl>
+                        <div className='flex flex-wrap gap-1.5 pt-1'>
+                          {TEAM_SEAT_PRESETS.map((preset) => (
+                            <Button
+                              key={preset}
+                              type='button'
+                              size='sm'
+                              variant={
+                                Number(field.value) === preset
+                                  ? 'default'
+                                  : 'outline'
+                              }
+                              className='h-7 px-2.5 text-xs'
+                              onClick={() =>
+                                form.setValue('seat_limit', preset, {
+                                  shouldDirty: true,
+                                  shouldValidate: true,
+                                })
+                              }
+                            >
+                              {t('{{count}} seats', { count: preset })}
+                            </Button>
+                          ))}
+                        </div>
+                        <FormDescription>
+                          {t(
+                            'Maximum team members including the owner (1–1000).'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </div>
+
+              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                <FormField
+                  control={form.control}
                   name='total_amount'
                   render={({ field }) => (
                     <FormItem>
@@ -392,6 +565,46 @@ export function SubscriptionsMutateDrawer({
                       <FormDescription>
                         {t(
                           'Total quota included in the plan, usable per billing period. 0 means unlimited.'
+                        )}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name='weekly_amount'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {t('Weekly Quota ({{currency}})', {
+                          currency: currencyLabel,
+                        })}
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          type='number'
+                          min={0}
+                          step={tokensOnly ? 1 : 0.01}
+                          placeholder={
+                            tokensOnly
+                              ? t('Enter quota in tokens')
+                              : t('Enter quota in {{currency}}', {
+                                  currency: currencyLabel,
+                                })
+                          }
+                          onChange={(e) =>
+                            field.onChange(
+                              Number.parseFloat(e.target.value) || 0
+                            )
+                          }
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        {t(
+                          'Optional 7-day quota cap. Set to 0 for no separate weekly cap.'
                         )}
                       </FormDescription>
                       <FormMessage />

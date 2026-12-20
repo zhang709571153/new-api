@@ -259,8 +259,11 @@ export interface ProcessedUserChartData {
 
 export interface AnnouncementItem {
   id?: number
+  title?: string
   content: string
+  legacyContent?: string
   publishDate?: string
+  endsAt?: string
   type?: 'default' | 'ongoing' | 'success' | 'warning' | 'error'
   extra?: string
 }

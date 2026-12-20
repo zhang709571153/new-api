@@ -22,35 +22,67 @@ import { z } from 'zod'
 import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 
 import type { SubscriptionPlan, PlanPayload } from '../types'
+import { normalizePlanCurrency, normalizePlanFundingScope } from './format'
 
 export function getPlanFormSchema(t: TFunction) {
-  return z.object({
-    title: z.string().min(1, t('Please enter plan title')),
-    subtitle: z.string().optional(),
-    price_amount: z.coerce.number().min(0, t('Please enter amount')),
-    duration_unit: z.enum(['year', 'month', 'day', 'hour', 'custom']),
-    duration_value: z.coerce.number().min(1),
-    custom_seconds: z.coerce.number().min(0).optional(),
-    quota_reset_period: z.enum([
-      'never',
-      'daily',
-      'weekly',
-      'monthly',
-      'custom',
-    ]),
-    quota_reset_custom_seconds: z.coerce.number().min(0).optional(),
-    enabled: z.boolean(),
-    sort_order: z.coerce.number(),
-    allow_balance_pay: z.boolean(),
-    allow_wallet_overflow: z.boolean(),
-    max_purchase_per_user: z.coerce.number().min(0),
-    total_amount: z.coerce.number().min(0),
-    upgrade_group: z.string().optional(),
-    downgrade_group: z.string().optional(),
-    stripe_price_id: z.string().optional(),
-    creem_product_id: z.string().optional(),
-    waffo_pancake_product_id: z.string().optional(),
-  })
+  return z
+    .object({
+      title: z.string().min(1, t('Please enter plan title')),
+      subtitle: z.string().optional(),
+      price_amount: z.coerce.number().min(0, t('Please enter amount')),
+      currency: z.enum(['USD', 'CNY']),
+      funding_scope: z.enum(['personal', 'team']),
+      seat_limit: z.coerce.number().int().min(0),
+      weekly_amount: z.coerce.number().min(0),
+      duration_unit: z.enum(['year', 'month', 'day', 'hour', 'custom']),
+      duration_value: z.coerce.number().min(1),
+      custom_seconds: z.coerce.number().min(0).optional(),
+      quota_reset_period: z.enum([
+        'never',
+        'daily',
+        'weekly',
+        'monthly',
+        'custom',
+      ]),
+      quota_reset_custom_seconds: z.coerce.number().min(0).optional(),
+      enabled: z.boolean(),
+      sort_order: z.coerce.number(),
+      allow_balance_pay: z.boolean(),
+      allow_wallet_overflow: z.boolean(),
+      max_purchase_per_user: z.coerce.number().min(0),
+      total_amount: z.coerce.number().min(0),
+      upgrade_group: z.string().optional(),
+      downgrade_group: z.string().optional(),
+      stripe_price_id: z.string().optional(),
+      creem_product_id: z.string().optional(),
+      waffo_pancake_product_id: z.string().optional(),
+    })
+    .superRefine((values, ctx) => {
+      if (values.funding_scope === 'team') {
+        if (
+          !Number.isInteger(values.seat_limit) ||
+          values.seat_limit < 1 ||
+          values.seat_limit > 1000
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['seat_limit'],
+            message: t('Team seat limit must be between 1 and 1000'),
+          })
+        }
+      }
+      if (
+        values.weekly_amount > 0 &&
+        values.total_amount > 0 &&
+        values.weekly_amount > values.total_amount
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['weekly_amount'],
+          message: t('Weekly quota cannot exceed total quota'),
+        })
+      }
+    })
 }
 
 export type PlanFormValues = z.infer<ReturnType<typeof getPlanFormSchema>>
@@ -59,6 +91,10 @@ export const PLAN_FORM_DEFAULTS: PlanFormValues = {
   title: '',
   subtitle: '',
   price_amount: 0,
+  currency: 'USD',
+  funding_scope: 'personal',
+  seat_limit: 0,
+  weekly_amount: 0,
   duration_unit: 'month',
   duration_value: 1,
   custom_seconds: 0,
@@ -78,10 +114,15 @@ export const PLAN_FORM_DEFAULTS: PlanFormValues = {
 }
 
 export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
+  const fundingScope = normalizePlanFundingScope(plan.funding_scope)
   return {
     title: plan.title || '',
     subtitle: plan.subtitle || '',
     price_amount: Number(plan.price_amount || 0),
+    currency: normalizePlanCurrency(plan.currency),
+    funding_scope: fundingScope,
+    seat_limit: fundingScope === 'team' ? Number(plan.seat_limit || 5) : 0,
+    weekly_amount: quotaUnitsToDollars(Number(plan.weekly_amount || 0)),
     duration_unit: plan.duration_unit || 'month',
     duration_value: Number(plan.duration_value || 1),
     custom_seconds: Number(plan.custom_seconds || 0),
@@ -102,11 +143,15 @@ export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
 }
 
 export function formValuesToPlanPayload(values: PlanFormValues): PlanPayload {
+  const fundingScope = normalizePlanFundingScope(values.funding_scope)
   return {
     plan: {
       ...values,
       price_amount: Number(values.price_amount || 0),
-      currency: 'USD',
+      currency: normalizePlanCurrency(values.currency),
+      funding_scope: fundingScope,
+      seat_limit: fundingScope === 'team' ? Number(values.seat_limit || 0) : 0,
+      weekly_amount: parseQuotaFromDollars(Number(values.weekly_amount || 0)),
       duration_value: Number(values.duration_value || 0),
       custom_seconds: Number(values.custom_seconds || 0),
       quota_reset_period: values.quota_reset_period || 'never',

@@ -31,10 +31,12 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
+import { User, Wallet, ShieldCheck, Key, FileText } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { checkIsActive } from '@/components/layout/lib/url-utils'
+import { ApiKeys } from '@/features/keys'
 import { invalidateModelPricing } from '@/features/model-pricing/api'
 import {
   parseSidebarModulesAdmin,
@@ -46,6 +48,7 @@ import {
 } from '@/features/system-settings/models/pricing-issues'
 import { api } from '@/lib/api'
 import { ROLE } from '@/lib/roles'
+import { Route as KeysRoute } from '@/routes/_authenticated/keys'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { useSidebarConfig } from '../use-sidebar-config'
@@ -63,6 +66,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   useAuthStore.getState().auth.reset()
 })
 
@@ -88,7 +92,27 @@ function sidebarFor(admin?: object, user?: object, canConfigure = true) {
     )
   }
   const result = renderHook(
-    () => useSidebarConfig(useSidebarData().navGroups),
+    () =>
+      useSidebarConfig([
+        {
+          id: 'personal',
+          title: 'Personal',
+          items: [
+            { title: 'Wallet', url: '/wallet', icon: Wallet },
+            { title: 'Profile', url: '/profile', icon: User },
+            { title: 'Security & Access', url: '/security', icon: ShieldCheck },
+          ],
+        },
+        {
+          id: 'general',
+          title: 'General',
+          items: [
+            { title: 'API Keys', url: '/keys', icon: Key },
+            { title: 'Usage Logs', url: '/usage-logs/common', icon: FileText },
+            { title: 'Audit Logs', url: '/usage-logs/audit', icon: FileText },
+          ],
+        },
+      ]),
     { wrapper: Wrapper }
   )
   return result
@@ -199,6 +223,203 @@ describe('audit log sidebar entry', () => {
       .map((item) => item.title)
     expect(titles).not.toContain('Usage Logs')
     expect(titles).toContain('Audit Logs')
+  })
+})
+
+describe('full sidebar navigation with Sub2API left-sidebar order', () => {
+  it('mounts the native ApiKeys management page on the /keys route', () => {
+    expect(KeysRoute.options.component).toBe(ApiKeys)
+  })
+
+  it('orders Platform Management at the top for admins followed by My Account in exact Sub2API sequence', () => {
+    useAuthStore.getState().auth.setUser({
+      id: 1,
+      username: 'root',
+      role: ROLE.SUPER_ADMIN,
+    })
+    const { result } = renderHook(() => useSidebarData())
+    expect(result.current.navGroups.map((group) => group.id)).toEqual([
+      'admin',
+      'account',
+    ])
+
+    const adminGroup = result.current.navGroups.find(
+      (group) => group.id === 'admin'
+    )
+    expect(adminGroup?.title).toBe('Platform Management')
+    expect(adminGroup?.items.map((item) => item.title)).toEqual([
+      'Operations Overview',
+      'All Usage Logs',
+      'Task Logs',
+      'User Management',
+      'Team Management',
+      'Upstream Accounts',
+      'Models & Pricing',
+      'Subscription Plans',
+      'Redemption Codes',
+      'Advanced & Diagnostics',
+    ])
+
+    const advancedItem = adminGroup?.items.find(
+      (item) => item.title === 'Advanced & Diagnostics'
+    )
+    expect(advancedItem?.items?.map((sub) => sub.title) ?? []).toEqual([
+      'Audit Logs',
+      'Auto Groups',
+      'Task Plugins',
+      'Request Processing',
+      'Performance Metrics',
+      'System Settings',
+      'System Info',
+    ])
+
+    const accountGroup = result.current.navGroups.find(
+      (group) => group.id === 'account'
+    )
+    expect(accountGroup?.title).toBe('My Account')
+    expect(accountGroup?.items.map((item) => item.title)).toEqual([
+      'Workspace',
+      'Documentation',
+      'Usage Records',
+      'Top Up',
+      'Model Price Card',
+      'My Team',
+      'API Keys',
+      'Model Availability',
+      'Playground',
+      'Chat',
+      'Profile',
+      'Security & Access',
+    ])
+  })
+
+  it('distinguishes personal Usage Records (?scope=self) from admin All Usage Logs and highlights Model Price Card on detail sub-routes', () => {
+    useAuthStore.getState().auth.setUser({
+      id: 1,
+      username: 'root',
+      role: ROLE.SUPER_ADMIN,
+    })
+    const { result } = renderHook(() => useSidebarData())
+    const allItems = result.current.navGroups.flatMap((group) => group.items)
+
+    const selfActive = allItems
+      .filter((item) =>
+        checkIsActive('/usage-logs/common?scope=self&type=2', item)
+      )
+      .map((item) => item.title)
+    expect(selfActive).toEqual(['Usage Records'])
+
+    const adminActive = allItems
+      .filter((item) => checkIsActive('/usage-logs/common?page=2', item))
+      .map((item) => item.title)
+    expect(adminActive).toEqual(['All Usage Logs'])
+
+    const pricingDetailActive = allItems
+      .filter((item) => checkIsActive('/pricing/gpt-6.3-astra', item))
+      .map((item) => item.title)
+    expect(pricingDetailActive).toEqual(['Model Price Card'])
+  })
+
+  it('shows Team Management only when a granular admin has team read permission', () => {
+    useAuthStore.getState().auth.setUser({
+      id: 2,
+      username: 'ops',
+      role: ROLE.ADMIN,
+      permissions: { admin_permissions: { channel: { read: true } } },
+    })
+    const withoutTeam = renderHook(() => useSidebarData())
+    const adminWithoutTeam = withoutTeam.result.current.navGroups.find(
+      (group) => group.id === 'admin'
+    )
+    expect(
+      adminWithoutTeam?.items.some((item) => item.title === 'Team Management')
+    ).toBe(false)
+    const advancedForAdmin = adminWithoutTeam?.items.find(
+      (item) => item.title === 'Advanced & Diagnostics'
+    )
+    expect(advancedForAdmin?.items?.map((sub) => sub.title) ?? []).toEqual([
+      'Audit Logs',
+    ])
+
+    useAuthStore.getState().auth.setUser({
+      id: 3,
+      username: 'team-ops',
+      role: ROLE.ADMIN,
+      permissions: { admin_permissions: { team: { read: true } } },
+    })
+    const withTeam = renderHook(() => useSidebarData())
+    expect(
+      withTeam.result.current.navGroups
+        .find((group) => group.id === 'admin')
+        ?.items.some(
+          (item) => item.title === 'Team Management' && item.url === '/supplier'
+        )
+    ).toBe(true)
+  })
+
+  it('keeps My Account entries visible under legacy SidebarModules configs and honors module toggles without reordering', () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    client.setQueryData(['status'], {
+      SidebarModulesAdmin: JSON.stringify({
+        console: { enabled: true, detail: true, token: true, log: true },
+        admin: { enabled: true, user: false, setting: false },
+      }),
+    })
+    useAuthStore.getState().auth.setUser({
+      id: 1,
+      username: 'root',
+      role: ROLE.SUPER_ADMIN,
+      permissions: { sidebar_settings: true },
+      sidebar_modules: JSON.stringify({
+        console: { enabled: true, detail: true },
+      }),
+    })
+    function Wrapper(props: { children: ReactNode }) {
+      return (
+        <QueryClientProvider client={client}>
+          {props.children}
+        </QueryClientProvider>
+      )
+    }
+
+    const { result } = renderHook(
+      () => useSidebarConfig(useSidebarData().navGroups),
+      { wrapper: Wrapper }
+    )
+    const accountTitles =
+      result.current
+        .find((group) => group.id === 'account')
+        ?.items.map((item) => item.title) ?? []
+    expect(accountTitles).toEqual([
+      'Workspace',
+      'Documentation',
+      'Usage Records',
+      'Top Up',
+      'Model Price Card',
+      'My Team',
+      'API Keys',
+      'Model Availability',
+      'Playground',
+      'Chat',
+      'Profile',
+      'Security & Access',
+    ])
+
+    const adminGroup = result.current.find((group) => group.id === 'admin')
+    const adminTitles = adminGroup?.items.map((item) => item.title) ?? []
+    expect(adminTitles).not.toContain('User Management')
+    expect(adminTitles).not.toContain('Team Management')
+
+    const advancedItem = adminGroup?.items.find(
+      (item) => item.title === 'Advanced & Diagnostics'
+    )
+    const advancedTitles = advancedItem?.items?.map((sub) => sub.title) ?? []
+    expect(advancedTitles).not.toContain('System Settings')
+    expect(advancedTitles).not.toContain('Auto Groups')
+    expect(advancedTitles).not.toContain('Performance Metrics')
+    expect(advancedTitles).toContain('Audit Logs')
   })
 })
 

@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type TFunction } from 'i18next'
+import type { TFunction } from 'i18next'
 
 // ============================================================================
 // Duration Unit Options
@@ -38,10 +38,23 @@ export const RESET_PERIODS = [
   { value: 'custom', labelKey: 'Custom (seconds)' },
 ] as const
 
+export const PLAN_CURRENCIES = ['USD', 'CNY'] as const
+
+export const FUNDING_SCOPES = [
+  { value: 'personal', labelKey: 'Personal' },
+  { value: 'team', labelKey: 'Team' },
+] as const
+
+export const TEAM_SEAT_PRESETS = [5, 10, 30] as const
+
 export function getDurationUnitOptions(t: TFunction) {
   return DURATION_UNITS.map((u) => ({ value: u.value, label: t(u.labelKey) }))
 }
 
 export function getResetPeriodOptions(t: TFunction) {
   return RESET_PERIODS.map((p) => ({ value: p.value, label: t(p.labelKey) }))
+}
+
+export function getFundingScopeOptions(t: TFunction) {
+  return FUNDING_SCOPES.map((s) => ({ value: s.value, label: t(s.labelKey) }))
 }

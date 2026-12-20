@@ -35,6 +35,7 @@ const defaults: PaymentValues = {
   EpayId: '1001',
   EpayKey: '',
   EpaySignType: 'MD5',
+  EpayCompatibilityMode: '',
   EpayMerchantPrivateKey: '',
   EpayPlatformPublicKey: '',
   Price: 7.3,

@@ -304,6 +304,9 @@ export function UsageLogsMobileList<TData>({
               <CommonLogMobileCard
                 log={row.original as UsageLog}
                 cells={cells}
+                isAdmin={row
+                  .getAllCells()
+                  .some((cell) => cell.column.id === 'user')}
               />
             )}
             {logCategory === 'task' && <TaskLogsCard cells={cells} />}

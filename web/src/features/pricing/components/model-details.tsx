@@ -56,6 +56,7 @@ import {
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
+import { toIntlLocale } from '@/i18n/languages'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
@@ -211,30 +212,37 @@ const MODALITY_LABEL_KEYS: Record<string, string> = {
   file: 'File',
 }
 
-const TOKEN_FORMAT = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 1,
-})
 const MODEL_DETAILS_SKELETON_KEYS = ['first', 'second', 'third', 'fourth']
 
-function formatCatalogTokenCount(tokens: number): string {
+function formatCatalogTokenCount(tokens: number, locale?: string): string {
   if (!Number.isFinite(tokens) || tokens <= 0) return ''
+  const formatter = new Intl.NumberFormat(toIntlLocale(locale) ?? 'en-US', {
+    maximumFractionDigits: 1,
+  })
   if (tokens >= 1_000_000) {
-    return `${TOKEN_FORMAT.format(tokens / 1_000_000)}M`
+    return `${formatter.format(tokens / 1_000_000)}M`
   }
   if (tokens >= 1_000) {
-    return `${TOKEN_FORMAT.format(tokens / 1_000)}K`
+    return `${formatter.format(tokens / 1_000)}K`
   }
-  return TOKEN_FORMAT.format(tokens)
+  return formatter.format(tokens)
 }
 
-function formatCatalogYearMonth(value?: string): string {
+function formatCatalogYearMonth(
+  value: string | undefined,
+  locale?: string
+): string {
   if (!value) return ''
   const [yearStr, monthStr] = value.split('-')
   const year = Number(yearStr)
   const month = Number(monthStr)
   if (!Number.isFinite(year) || !Number.isFinite(month)) return value
   const date = new Date(Date.UTC(year, month - 1, 1))
-  return date.toLocaleString(undefined, { year: 'numeric', month: 'short' })
+  return date.toLocaleString(toIntlLocale(locale) ?? 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
 }
 
 function normalizeCatalogItems(items?: readonly string[]): string[] {
@@ -277,6 +285,8 @@ function OverviewSummaryGrid(props: { model: PricingModel }) {
     queryFn: async () =>
       requireServerSuccess(await getPerfMetrics(props.model.model_name, 24)),
     staleTime: 60 * 1000,
+    retry: false,
+    meta: { errorToast: false },
   })
 
   const summary = metricsQuery.data?.data.summary
@@ -356,14 +366,15 @@ function ModalityLabels(props: { items: string[] }) {
 }
 
 function ModelBackendQuickStats(props: { model: PricingModel }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const model = props.model
   const inputModalities = normalizeCatalogItems(model.input_modalities)
   const outputModalities = normalizeCatalogItems(model.output_modalities)
   const contextLength = model.context_length ?? 0
   const maxOutput = model.max_output_tokens ?? 0
-  const knowledgeCutoff = formatCatalogYearMonth(model.knowledge_cutoff)
-  const releaseDate = formatCatalogYearMonth(model.release_date)
+  const knowledgeCutoff = formatCatalogYearMonth(model.knowledge_cutoff, locale)
+  const releaseDate = formatCatalogYearMonth(model.release_date, locale)
 
   const stats: {
     key: string
@@ -378,7 +389,7 @@ function ModelBackendQuickStats(props: { model: PricingModel }) {
       key: 'context',
       icon: Layers,
       label: t('Context'),
-      value: formatCatalogTokenCount(contextLength),
+      value: formatCatalogTokenCount(contextLength, locale),
       hint: t('Maximum input window'),
     })
   }
@@ -388,7 +399,7 @@ function ModelBackendQuickStats(props: { model: PricingModel }) {
       key: 'max-output',
       icon: Maximize2,
       label: t('Max output'),
-      value: formatCatalogTokenCount(maxOutput),
+      value: formatCatalogTokenCount(maxOutput, locale),
       hint: t('Maximum tokens per response'),
     })
   }

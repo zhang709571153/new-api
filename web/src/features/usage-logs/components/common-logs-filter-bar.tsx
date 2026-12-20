@@ -143,19 +143,24 @@ export function CommonLogsFilterBar<TData>(
       : Object.keys(userGroups?.data ?? {})
     return groups
       .filter((group) => group !== 'auto')
-      .map((group) => ({ label: group, value: group }))
-  }, [isAdmin, adminGroups, userGroups])
+      .map((group) => ({
+        label: group === 'default' ? t('Default Group') : group,
+        value: group,
+      }))
+  }, [isAdmin, adminGroups, userGroups, t])
 
   const searchState = useMemo<CommonLogDraft>(() => {
     const { start, end } = getDefaultTimeRange()
+    const channelParam = isAdmin ? searchParams.channel : undefined
+    const usernameParam = isAdmin ? searchParams.username : undefined
     const sourceValues = {
       startTime: searchParams.startTime,
       endTime: searchParams.endTime,
-      channel: searchParams.channel,
+      channel: channelParam,
       model: searchParams.model,
       token: searchParams.token,
       group: searchParams.group,
-      username: searchParams.username,
+      username: usernameParam,
       requestId: searchParams.requestId,
       upstreamRequestId: searchParams.upstreamRequestId,
       type: searchParams.type,
@@ -165,11 +170,11 @@ export function CommonLogsFilterBar<TData>(
         ? new Date(searchParams.startTime)
         : start,
       endTime: searchParams.endTime ? new Date(searchParams.endTime) : end,
-      channel: searchParams.channel || undefined,
+      channel: channelParam || undefined,
       model: searchParams.model || undefined,
       token: searchParams.token || undefined,
       group: searchParams.group || undefined,
-      username: searchParams.username || undefined,
+      username: usernameParam || undefined,
       requestId: searchParams.requestId || undefined,
       upstreamRequestId: searchParams.upstreamRequestId || undefined,
     }
@@ -179,6 +184,7 @@ export function CommonLogsFilterBar<TData>(
       logType: getLogTypeValue(searchParams.type),
     }
   }, [
+    isAdmin,
     searchParams.startTime,
     searchParams.endTime,
     searchParams.channel,
@@ -218,6 +224,7 @@ export function CommonLogsFilterBar<TData>(
         to: '/usage-logs/$section',
         params: { section: 'common' },
         search: {
+          scope: searchParams.scope,
           ...filterParams,
           type: [logType],
           page: 1,
@@ -226,7 +233,7 @@ export function CommonLogsFilterBar<TData>(
       queryClient.invalidateQueries({ queryKey: ['logs'] })
       queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
     },
-    [filters, logType, navigate, queryClient]
+    [filters, logType, navigate, queryClient, searchParams.scope]
   )
 
   const handleReset = useCallback(() => {
@@ -247,13 +254,14 @@ export function CommonLogsFilterBar<TData>(
       to: '/usage-logs/$section',
       params: { section: 'common' },
       search: {
+        scope: searchParams.scope,
         page: 1,
         ...resetSearch,
       },
     })
     queryClient.invalidateQueries({ queryKey: ['logs'] })
     queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
-  }, [navigate, queryClient])
+  }, [navigate, queryClient, searchParams.scope])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -264,8 +272,8 @@ export function CommonLogsFilterBar<TData>(
 
   const hasExpandedFilters =
     !!filters.token ||
-    !!filters.username ||
-    !!filters.channel ||
+    (isAdmin && !!filters.username) ||
+    (isAdmin && !!filters.channel) ||
     !!filters.requestId ||
     !!filters.upstreamRequestId
 

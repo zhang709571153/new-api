@@ -39,6 +39,24 @@ function urlToString(url: LinkProps['to'] | (string & {})): string | null {
 }
 
 /**
+ * Split a navigation href into pathname + optional search params map for TanStack Router `<Link>`.
+ */
+export function splitNavHref(href: string): {
+  to: string
+  search?: Record<string, string>
+} {
+  const [pathname, query] = href.split('?', 2)
+  if (!query) {
+    return { to: pathname || '/' }
+  }
+  const params = Object.fromEntries(new URLSearchParams(query).entries())
+  if (Object.keys(params).length === 0) {
+    return { to: pathname || '/' }
+  }
+  return { to: pathname || '/', search: params }
+}
+
+/**
  * Normalize URL by removing query parameters and trailing slashes
  */
 export function normalizeHref(href: string): string {
@@ -46,6 +64,25 @@ export function normalizeHref(href: string): string {
   return withoutQuery.length > 1
     ? withoutQuery.replace(/\/+$/, '')
     : withoutQuery
+}
+
+function matchesUrlPattern(href: string, pattern: string): boolean {
+  const [hrefPath, hrefQuery = ''] = href.split('?', 2)
+  const [patternPath, patternQuery] = pattern.split('?', 2)
+  if (normalizeHref(hrefPath) !== normalizeHref(patternPath)) {
+    return false
+  }
+  if (patternQuery === undefined) {
+    return true
+  }
+  const hrefParams = new URLSearchParams(hrefQuery)
+  const patternParams = new URLSearchParams(patternQuery)
+  for (const [key, value] of patternParams.entries()) {
+    if (hrefParams.get(key) !== value) {
+      return false
+    }
+  }
+  return true
 }
 
 /**
@@ -59,9 +96,23 @@ export function checkIsActive(
   item: NavItem,
   mainNav = false
 ): boolean {
-  const hrefWithoutQuery = href.split('?')[0]
+  const hrefWithoutQuery = normalizeHref(href)
 
-  if (item.activeUrls?.some((url) => urlToString(url) === hrefWithoutQuery)) {
+  if (
+    item.inactiveUrls?.some((url) => {
+      const target = urlToString(url)
+      return target ? matchesUrlPattern(href, target) : false
+    })
+  ) {
+    return false
+  }
+
+  if (
+    item.activeUrls?.some((url) => {
+      const target = urlToString(url)
+      return target ? matchesUrlPattern(href, target) : false
+    })
+  ) {
     return true
   }
 
@@ -72,23 +123,13 @@ export function checkIsActive(
 
     // Check if any sub-item matches
     if (
-      items.some((i) => {
-        if (!i?.url) return false
-        const subItemUrl = urlToString(i.url)
-        if (!subItemUrl) return false
-        if (href === subItemUrl) return true
-        const subItemUrlWithoutQuery = subItemUrl.split('?')[0]
-        const subItemUrlHasQuery = subItemUrl.includes('?')
-        if (subItemUrlWithoutQuery === hrefWithoutQuery) {
-          // If sub-item URL has no query params, pathname match is enough (href may have query params)
-          if (!subItemUrlHasQuery) return true
-          // If sub-item URL has query params, they must match exactly
-          if (subItemUrlHasQuery && href === subItemUrl) return true
-        }
-        return false
+      items.some((subItem) => {
+        if (!subItem?.url) return false
+        return checkIsActive(href, subItem)
       })
-    )
+    ) {
       return true
+    }
   }
 
   // For regular link items, check the item's URL
@@ -100,15 +141,24 @@ export function checkIsActive(
   // Exact match
   if (href === itemUrl) return true
 
-  const itemUrlWithoutQuery = itemUrl.split('?')[0]
+  const itemUrlWithoutQuery = normalizeHref(itemUrl)
   const itemUrlHasQuery = itemUrl.includes('?')
 
   // If both URLs have the same base path
   if (hrefWithoutQuery === itemUrlWithoutQuery) {
     // If item.url has no query params, pathname match is enough (current URL may have query params)
     if (!itemUrlHasQuery) return true
-    // If item.url has query params, they must match exactly
-    if (itemUrlHasQuery && href === itemUrl) return true
+    // If item.url has query params, check subset/exact match
+    return matchesUrlPattern(href, itemUrl)
+  }
+
+  // Sub-path match (e.g. /pricing/$modelId highlights /pricing)
+  if (
+    !itemUrlHasQuery &&
+    itemUrlWithoutQuery !== '/' &&
+    hrefWithoutQuery.startsWith(`${itemUrlWithoutQuery}/`)
+  ) {
+    return true
   }
 
   // Main navigation match (matches first-level path)

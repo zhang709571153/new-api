@@ -21,7 +21,11 @@ import { PieChart as PieChartIcon } from 'lucide-react'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ModelBrandIcon } from '@/components/realyu-brand-icons'
 import { IconBadge } from '@/components/ui/icon-badge'
+import { formatRealYuTokens } from '@/features/workspace/realyu-format'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatNumber, formatQuota } from '@/lib/format'
 import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { useTheme } from '@/context/theme-provider'
 import {
@@ -57,25 +61,30 @@ interface ModelChartsProps {
 }
 
 export function ModelCharts(props: ModelChartsProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const { resolvedTheme } = useTheme()
   const { customization } = useThemeCustomization()
   const chartRadius = useThemeRadiusPx(
     '--radius-md',
     `${customization.preset}:${customization.radius}`
   )
-  const [activeTab, setActiveTab] = useState<ModelAnalyticsChartTab>(
-    props.defaultChartTab ?? 'trend'
-  )
+  const [tabState, setTabState] = useState<{
+    forDefault: ModelAnalyticsChartTab | undefined
+    tab: ModelAnalyticsChartTab
+  }>({
+    forDefault: props.defaultChartTab,
+    tab: props.defaultChartTab ?? 'trend',
+  })
+  const activeTab =
+    tabState.forDefault === props.defaultChartTab
+      ? tabState.tab
+      : (props.defaultChartTab ?? tabState.tab)
   const [themeReady, setThemeReady] = useState(false)
   const themeManagerRef = useRef<
     (typeof import('@visactor/vchart'))['ThemeManager'] | null
   >(null)
   const timeGranularity = props.timeGranularity ?? DEFAULT_TIME_GRANULARITY
-
-  useEffect(() => {
-    if (props.defaultChartTab) setActiveTab(props.defaultChartTab)
-  }, [props.defaultChartTab])
 
   useEffect(() => {
     const updateTheme = async () => {
@@ -108,6 +117,30 @@ export function ModelCharts(props: ModelChartsProps) {
   )
 
   const spec = chartData[CHART_SPEC_KEYS[activeTab]]
+  const topModelRows = useMemo(() => {
+    if (props.loading || !props.data.length) return []
+    const byModel = new Map<
+      string,
+      { modelName: string; requests: number; tokens: number; quota: number }
+    >()
+    for (const item of props.data) {
+      const name = item.model_name?.trim()
+      if (!name) continue
+      const existing = byModel.get(name) ?? {
+        modelName: name,
+        requests: 0,
+        tokens: 0,
+        quota: 0,
+      }
+      existing.requests += Math.max(0, Number(item.count || 0))
+      existing.tokens += Math.max(0, Number(item.token_used || 0))
+      existing.quota += Math.max(0, Number(item.quota || 0))
+      byModel.set(name, existing)
+    }
+    return [...byModel.values()]
+      .sort((a, b) => b.quota - a.quota || b.requests - a.requests)
+      .slice(0, 8)
+  }, [props.data, props.loading])
   const specType = typeof spec?.type === 'string' ? spec.type : activeTab
   const chartKey = [
     activeTab,
@@ -138,7 +171,12 @@ export function ModelCharts(props: ModelChartsProps) {
             <button
               key={tab.value}
               type='button'
-              onClick={() => setActiveTab(tab.value)}
+              onClick={() =>
+                setTabState({
+                  forDefault: props.defaultChartTab,
+                  tab: tab.value,
+                })
+              }
               className={`shrink-0 rounded-md px-3 text-xs font-medium transition-colors ${
                 activeTab === tab.value
                   ? 'bg-background text-foreground shadow-sm'
@@ -164,6 +202,59 @@ export function ModelCharts(props: ModelChartsProps) {
           />
         )}
       </div>
+
+      {topModelRows.length > 0 && (
+        <div
+          className='border-t px-3 py-2.5 sm:px-5'
+          data-testid='admin-model-rankings'
+        >
+          <div className='overflow-x-auto'>
+            <table className='w-full text-left text-xs'>
+              <thead className='text-muted-foreground'>
+                <tr>
+                  <th className='py-1.5 font-normal'>{t('Model')}</th>
+                  <th className='py-1.5 text-right font-normal'>
+                    {t('Requests')}
+                  </th>
+                  <th className='py-1.5 text-right font-normal'>
+                    {t('Token usage')}
+                  </th>
+                  <th className='py-1.5 text-right font-normal'>{t('Cost')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topModelRows.map((row) => (
+                  <tr
+                    key={row.modelName}
+                    className='border-border/60 border-t'
+                  >
+                    <td className='py-2 pr-3'>
+                      <div className='flex min-w-0 items-center gap-2'>
+                        <ModelBrandIcon model={row.modelName} size={18} />
+                        <span className='truncate font-mono font-medium'>
+                          {row.modelName}
+                        </span>
+                      </div>
+                    </td>
+                    <td className='py-2 text-right tabular-nums'>
+                      {formatNumber(row.requests, locale)}
+                    </td>
+                    <td
+                      className='py-2 text-right tabular-nums'
+                      title={formatNumber(row.tokens, locale)}
+                    >
+                      {formatRealYuTokens(row.tokens, locale)}
+                    </td>
+                    <td className='py-2 text-right font-medium tabular-nums'>
+                      {formatQuota(row.quota)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

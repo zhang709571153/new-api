@@ -166,7 +166,7 @@ export function ApiKeysMutateDrawer({
     () =>
       Object.entries(groupsData?.data || {}).map(([key, info]) => ({
         value: key,
-        label: key,
+        label: key === 'default' ? t('Default Group') : key,
         desc: info.desc ? translateServerText(t, info.desc) : key,
         ratio: info.ratio,
       })),
@@ -651,10 +651,12 @@ export function ApiKeysMutateDrawer({
                   <FormItem className={sideDrawerSwitchItemClassName()}>
                     <div className='flex flex-col gap-0.5'>
                       <FormLabel className='text-sm'>
-                        {t('Unlimited Quota')}
+                        {t('Use account allowance')}
                       </FormLabel>
                       <FormDescription className='text-xs'>
-                        {t('Enable unlimited quota for this API key')}
+                        {t(
+                          'This key uses your account allowance without a separate key limit.'
+                        )}
                       </FormDescription>
                     </div>
                     <FormControl>

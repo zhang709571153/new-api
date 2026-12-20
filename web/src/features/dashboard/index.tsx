@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { getRouteApi, useNavigate } from '@tanstack/react-router'
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { Eye, EyeOff } from 'lucide-react'
 import { useState, useCallback, useMemo, lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -38,6 +38,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { ModelsChartPreferences } from './components/models/models-chart-preferences'
 import { ModelsFilter } from './components/models/models-filter-dialog'
 import { OverviewDashboard } from './components/overview/overview-dashboard'
+import { WorkspaceOverview } from './components/overview/workspace-overview'
 import { DEFAULT_TIME_GRANULARITY } from './constants'
 import {
   buildDefaultDashboardFilters,
@@ -182,9 +183,8 @@ function PerformanceOverviewFallback() {
 }
 
 const SECTION_META: Record<DashboardSectionId, { titleKey: string }> = {
-  overview: {
-    titleKey: 'Overview',
-  },
+  overview: { titleKey: 'My workspace' },
+  service: { titleKey: 'Service information and announcements' },
   models: {
     titleKey: 'Model Call Analytics',
   },
@@ -200,7 +200,10 @@ export function Dashboard() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const params = route.useParams()
+  const search = route.useSearch()
   const userRole = useAuthStore((state) => state.auth.user?.role)
+  const isAdmin = Boolean(userRole && userRole >= ROLE.ADMIN)
+  const viewScope = isAdmin && search.scope !== 'self' ? 'all' : 'self'
   const activeSection = (params.section ??
     DASHBOARD_DEFAULT_SECTION) as DashboardSectionId
 
@@ -249,11 +252,10 @@ export function Dashboard() {
   )
 
   const meta = SECTION_META[activeSection] ?? SECTION_META.overview
-  const isAdmin = Boolean(userRole && userRole >= ROLE.ADMIN)
   const visibleSections = useMemo(
     () =>
       DASHBOARD_SECTION_IDS.filter(
-        (section) => section !== 'overview' && (section !== 'users' || isAdmin)
+        (section) => section === 'models' || (section === 'users' && isAdmin)
       ),
     [isAdmin]
   )
@@ -262,9 +264,10 @@ export function Dashboard() {
       void navigate({
         to: '/dashboard/$section',
         params: { section: section as DashboardSectionId },
+        search: { scope: viewScope },
       })
     },
-    [navigate]
+    [navigate, viewScope]
   )
   const showSectionTabs =
     activeSection !== 'overview' && visibleSections.length > 1
@@ -276,6 +279,7 @@ export function Dashboard() {
           onPreferencesChange={handleChartPreferencesChange}
         />
         <ModelsFilter
+          viewScope={viewScope}
           preferences={chartPreferences}
           currentFilters={modelFilters}
           onFilterChange={handleFilterChange}
@@ -322,8 +326,16 @@ export function Dashboard() {
     ) : null
   const sectionActions = modelActions ?? flowActions
 
+  if (activeSection === 'service') return <OverviewDashboard />
   if (activeSection === 'overview') {
-    return <OverviewDashboard />
+    return (
+      <SectionPageLayout>
+        <SectionPageLayout.Title>{t('My workspace')}</SectionPageLayout.Title>
+        <SectionPageLayout.Content>
+          <WorkspaceOverview />
+        </SectionPageLayout.Content>
+      </SectionPageLayout>
+    )
   }
 
   return (
@@ -331,6 +343,46 @@ export function Dashboard() {
       <SectionPageLayout.Title>{t(meta.titleKey)}</SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='space-y-3 sm:space-y-4'>
+          {activeSection === 'models' && (
+            <div className='flex flex-wrap items-center justify-between gap-3'>
+              {isAdmin ? (
+                <Tabs
+                  value={viewScope}
+                  onValueChange={(scope) => {
+                    if (scope !== 'self' && scope !== 'all') return
+                    void navigate({
+                      to: '/dashboard/$section',
+                      params: { section: 'models' },
+                      search: { scope },
+                    })
+                  }}
+                >
+                  <TabsList>
+                    <TabsTrigger value='all'>{t('All users')}</TabsTrigger>
+                    <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              ) : (
+                <p className='text-muted-foreground text-sm'>
+                  {t(
+                    'Your usage by model and time. Team totals are available on the team page.'
+                  )}
+                </p>
+              )}
+              <Button
+                variant='outline'
+                render={
+                  <Link
+                    to='/usage-logs/$section'
+                    params={{ section: 'common' }}
+                    search={{ scope: viewScope, type: ['2'] }}
+                  />
+                }
+              >
+                {t('Request details')}
+              </Button>
+            </div>
+          )}
           <div className='flex flex-wrap items-center justify-between gap-1.5 sm:gap-2'>
             {showSectionTabs ? (
               <Tabs value={activeSection} onValueChange={handleSectionChange}>
@@ -356,12 +408,14 @@ export function Dashboard() {
               <FadeIn>
                 <Suspense fallback={<LogStatCardsFallback />}>
                   <LazyLogStatCards
+                    key={viewScope}
+                    viewScope={viewScope}
                     filters={modelFilters}
                     onDataUpdate={handleDataUpdate}
                   />
                 </Suspense>
               </FadeIn>
-              {isAdmin && (
+              {isAdmin && viewScope === 'all' && (
                 <FadeIn delay={0.05}>
                   <Suspense fallback={<PerformanceOverviewFallback />}>
                     <LazyPerformanceOverview />

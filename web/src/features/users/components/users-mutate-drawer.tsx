@@ -439,7 +439,10 @@ export function UsersMutateDrawer({
                           <Combobox
                             options={groups.map((group) => ({
                               value: group,
-                              label: group,
+                              label:
+                                group === 'default'
+                                  ? t('Default Group')
+                                  : group,
                             }))}
                             onValueChange={field.onChange}
                             value={field.value}
@@ -576,6 +579,16 @@ export function UsersMutateDrawer({
                   </p>
 
                   <div className='flex flex-col gap-3'>
+                    <div>
+                      <Label className='text-muted-foreground text-xs'>
+                        {t('Registration Site')}
+                      </Label>
+                      <Input
+                        value={currentRow?.registration_site || '-'}
+                        disabled
+                        className='mt-1'
+                      />
+                    </div>
                     {BINDING_FIELDS.map(({ key, label }) => (
                       <div key={key}>
                         <Label className='text-muted-foreground text-xs'>

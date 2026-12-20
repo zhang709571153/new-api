@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 import { Dialog } from '@/components/dialog'
 import { RichContent } from '@/components/rich-content'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { getAnnouncementContent } from '@/lib/announcements'
 import { formatDateTimeObject } from '@/lib/time'
 
 interface AnnouncementDetailModalProps {
@@ -29,6 +30,7 @@ interface AnnouncementDetailModalProps {
   announcement: {
     title?: string
     content?: string
+    legacyContent?: string
     tag?: string
     publishDate?: string
     extra?: string
@@ -41,6 +43,7 @@ export function AnnouncementDetailModal({
   announcement,
 }: AnnouncementDetailModalProps) {
   const { t } = useTranslation()
+  const content = announcement ? getAnnouncementContent(announcement) : ''
   return (
     <Dialog
       open={open}
@@ -57,10 +60,13 @@ export function AnnouncementDetailModal({
     >
       <ScrollArea className='max-h-[min(58vh,520px)] pr-4'>
         <div className='space-y-4'>
-          {announcement?.content && (
+          {announcement?.title && (
+            <h3 className='text-base font-semibold'>{announcement.title}</h3>
+          )}
+          {content && (
             <div>
               <h4 className='mb-2 font-medium'>{t('Content')}</h4>
-              <RichContent breaks content={announcement.content} />
+              <RichContent breaks content={content} />
             </div>
           )}
           {announcement?.extra && (

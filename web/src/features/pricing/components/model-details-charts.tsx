@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { getSuccessRateColor } from '@/features/performance-metrics/lib/format'
+import { toIntlLocale } from '@/i18n/languages'
 import { useThemeRadiusPx } from '@/lib/theme-radius'
 import { useChartTheme } from '@/lib/use-chart-theme'
 import { cn } from '@/lib/utils'
@@ -35,16 +36,17 @@ function formatHourLabel(iso: string): string {
   return `${String(hours).padStart(2, '0')}:00`
 }
 
-function formatDayLabel(date: string): string {
+function formatDayLabel(date: string, locale?: string): string {
   const parsed = new Date(date)
+  const intlLocale = toIntlLocale(locale) ?? 'en-US'
   if (date.includes('T')) {
-    return parsed.toLocaleString(undefined, {
+    return parsed.toLocaleString(intlLocale, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
     })
   }
-  return parsed.toLocaleDateString(undefined, {
+  return parsed.toLocaleDateString(intlLocale, {
     month: 'short',
     day: 'numeric',
   })
@@ -195,7 +197,8 @@ export function UptimeTrendChart(props: {
   series: UptimeDayPoint[]
   className?: string
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const { resolvedTheme, themeReady } = useChartTheme()
   const { textColor, gridColor } = getChartThemeTokens(resolvedTheme)
 
@@ -203,7 +206,7 @@ export function UptimeTrendChart(props: {
     if (props.series.length === 0) return null
 
     const rawData = props.series.map((point) => ({
-      date: formatDayLabel(point.date),
+      date: formatDayLabel(point.date, locale),
       uptime: toUptimeChartValue(point.uptime_pct),
       incidents: point.incidents,
       outage: point.outage_minutes,
@@ -283,7 +286,7 @@ export function UptimeTrendChart(props: {
         },
       ],
     }
-  }, [gridColor, props.series, t, textColor])
+  }, [gridColor, locale, props.series, t, textColor])
 
   if (props.series.length === 0) {
     return (

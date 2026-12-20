@@ -30,7 +30,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { formatUseTime } from '@/lib/format'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatNumber, formatUseTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { getFirstResponseTimeColor, getResponseTimeColor } from '../lib/format'
@@ -169,14 +170,20 @@ interface StreamTpsCellProps {
 }
 
 export function StreamTpsCell(props: StreamTpsCellProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const showStreamError =
     props.isStream && props.streamStatus && props.streamStatus.status !== 'ok'
+  const speed = props.tokensPerSecond
   const tpsLabel =
-    props.tokensPerSecond != null
-      ? `${Math.round(props.tokensPerSecond)} t/s`
-      : '—'
-  let streamLabel = props.isStream ? t('Stream') : t('Non-stream')
+    speed != null && Number.isFinite(speed) && speed >= 0
+      ? t('Average {{speed}} tokens/s', {
+          speed: formatNumber(Math.round(speed), locale),
+        })
+      : null
+  let streamLabel = props.isStream
+    ? t('Shown as generated')
+    : t('Shown when complete')
   if (props.isTask) {
     streamLabel = props.isSyncTask ? t('Sync') : t('Async')
   }
@@ -219,9 +226,13 @@ export function StreamTpsCell(props: StreamTpsCellProps) {
           </TooltipProvider>
         )}
       </span>
-      {(!props.compact ||
-        (props.isStream && props.tokensPerSecond != null)) && (
-        <span className='text-muted-foreground/60 px-0.5 tabular-nums'>
+      {tpsLabel && (
+        <span
+          className='text-muted-foreground px-0.5 tabular-nums'
+          title={t(
+            'Reported output tokens divided by total request time. Tokens are not characters and may include reasoning.'
+          )}
+        >
           {tpsLabel}
         </span>
       )}

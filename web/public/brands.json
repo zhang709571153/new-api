@@ -1,0 +1,41 @@
+{
+  "computebolt.realyu.fun": {
+    "shortName": "ComputeBolt",
+    "defaultTheme": "dark",
+    "logo": "/brand/computebolt-wordmark.webp",
+    "colorScheme": "blue-violet",
+    "name": "ComputeBolt API",
+    "darkLogo": "/brand/computebolt-wordmark-dark.webp",
+    "favicon": "/brand/computebolt-icon.png"
+  },
+  "dian.realyu.fun": {
+    "name": "Dian API",
+    "shortName": "Dian",
+    "logo": "/brand/dian-general.svg",
+    "favicon": "/brand/dian-symbol.svg"
+  },
+  "iplk-api.realyu.fun": {
+    "shortName": "IPLK",
+    "defaultTheme": "dark",
+    "logo": "/brand/iplk-wordmark.png",
+    "colorScheme": "tech",
+    "name": "IPLK API",
+    "logoMode": "monochrome",
+    "favicon": "/brand/iplk-icon.svg"
+  },
+  "iplk.realyu.fun": {
+    "shortName": "IPLK",
+    "defaultTheme": "dark",
+    "logo": "/brand/iplk-wordmark.png",
+    "colorScheme": "tech",
+    "name": "IPLK API",
+    "logoMode": "monochrome",
+    "favicon": "/brand/iplk-icon.svg"
+  },
+  "api.realyu.fun": {
+    "name": "RealYu API",
+    "shortName": "RealYu",
+    "logo": "/brand/realyu-wordmark.png",
+    "favicon": "/brand/favicon.ico"
+  }
+}

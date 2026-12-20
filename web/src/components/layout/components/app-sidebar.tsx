@@ -16,40 +16,50 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useTranslation } from 'react-i18next'
 
-import { Sidebar, SidebarContent, SidebarRail } from '@/components/ui/sidebar'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  useSidebar,
+} from '@/components/ui/sidebar'
 import { useLayout } from '@/context/layout-provider'
 import { useSidebarView } from '@/hooks/use-sidebar-view'
 import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion'
 
 import { NavGroup } from './nav-group'
 import { SidebarViewHeader } from './sidebar-view-header'
+import { SystemBrand } from './system-brand'
 
 /**
  * Application sidebar.
  *
- * Adopts the Vercel / Cloudflare "drill-in" pattern: the URL drives
- * which sidebar *view* is rendered. Clicking a top-level entry like
- * `System Settings` swaps the sidebar to a contextual workspace —
- * with a `← Back to Dashboard` affordance — instead of stacking the
- * sub-navigation inside the root tree.
- *
- * Architecture:
- *   - View resolution + filtering: {@link useSidebarView}
- *   - View registry: `layout/lib/sidebar-view-registry.ts`
- *   - Per-view header: {@link SidebarViewHeader}
- *
- * Adding a new nested view only requires registering a {@link SidebarView}
- * in the registry; this component requires no changes.
+ * Displays the RealYu wordmark at the top-left (linking to `/`),
+ * collapsible navigation groups in the middle (`平台管理` + `我的账户`),
+ * and a `收起` (`Collapse`) footer button at the bottom.
  */
 export function AppSidebar() {
+  const { t } = useTranslation()
   const { collapsible, variant } = useLayout()
+  const { state, toggleSidebar } = useSidebar()
   const { key, view, navGroups } = useSidebarView()
   const shouldReduce = useReducedMotion()
+  const isCollapsed = state === 'collapsed'
 
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
+      <SidebarHeader className='border-sidebar-border/60 border-b px-2 py-2'>
+        <SystemBrand variant='sidebar' />
+      </SidebarHeader>
+
       {view && <SidebarViewHeader view={view} />}
 
       <SidebarContent className='py-2'>
@@ -64,12 +74,34 @@ export function AppSidebar() {
             transition={MOTION_TRANSITION.fast}
             className='flex flex-col'
           >
-            {navGroups.map((props) => (
-              <NavGroup key={props.id || props.title} {...props} />
+            {navGroups.map((group) => (
+              <NavGroup key={group.id || group.title} {...group} />
             ))}
           </motion.div>
         </AnimatePresence>
       </SidebarContent>
+
+      <SidebarFooter className='border-sidebar-border/60 border-t p-2'>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              type='button'
+              onClick={toggleSidebar}
+              tooltip={isCollapsed ? t('Expand sidebar') : t('Collapse')}
+              aria-label={isCollapsed ? t('Expand sidebar') : t('Collapse')}
+            >
+              {isCollapsed ? (
+                <ChevronsRight className='shrink-0' aria-hidden='true' />
+              ) : (
+                <ChevronsLeft className='shrink-0' aria-hidden='true' />
+              )}
+              <span className='min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden'>
+                {t('Collapse')}
+              </span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
 
       <SidebarRail />
     </Sidebar>

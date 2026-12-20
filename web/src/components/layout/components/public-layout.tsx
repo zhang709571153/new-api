@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { LayoutShellContext, useLayoutShell } from '../lib/layout-shell-context'
 import type { TopNavLink } from '../types'
 import { PublicHeader, type PublicHeaderProps } from './public-header'
 
@@ -33,26 +34,50 @@ type PublicLayoutProps = {
 }
 
 export function PublicLayout(props: PublicLayoutProps) {
-  return (
-    <div className='bg-background text-foreground relative min-h-svh overflow-x-clip'>
-      <PublicHeader
-        navContent={props.navContent}
-        navLinks={props.navLinks}
-        showThemeSwitch={props.showThemeSwitch}
-        showAuthButtons={props.showAuthButtons}
-        showNotifications={props.showNotifications}
-        logo={props.logo}
-        siteName={props.siteName}
-        {...props.headerProps}
-      />
+  const parentShell = useLayoutShell()
 
-      {props.showMainContainer !== false ? (
-        <main className='container px-4 py-6 pt-20 md:px-4'>
-          {props.children}
-        </main>
-      ) : (
-        props.children
-      )}
-    </div>
+  if (parentShell === 'authenticated') {
+    return props.showMainContainer !== false ? (
+      <div className='mx-auto w-full max-w-7xl px-4 py-6 sm:px-6'>
+        {props.children}
+      </div>
+    ) : (
+      <div className='min-w-0 flex-1 [&>*]:pt-6!'>{props.children}</div>
+    )
+  }
+
+  if (parentShell === 'public') {
+    return props.showMainContainer !== false ? (
+      <main className='container px-4 py-6 pt-20 md:px-4'>
+        {props.children}
+      </main>
+    ) : (
+      props.children
+    )
+  }
+
+  return (
+    <LayoutShellContext value='public'>
+      <div className='bg-background text-foreground relative min-h-svh overflow-x-clip'>
+        <PublicHeader
+          navContent={props.navContent}
+          navLinks={props.navLinks}
+          showThemeSwitch={props.showThemeSwitch}
+          showAuthButtons={props.showAuthButtons}
+          showNotifications={props.showNotifications}
+          logo={props.logo}
+          siteName={props.siteName}
+          {...props.headerProps}
+        />
+
+        {props.showMainContainer !== false ? (
+          <main className='container px-4 py-6 pt-20 md:px-4'>
+            {props.children}
+          </main>
+        ) : (
+          props.children
+        )}
+      </div>
+    </LayoutShellContext>
   )
 }

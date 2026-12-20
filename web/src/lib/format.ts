@@ -20,6 +20,7 @@ import dayjs from '@/lib/dayjs'
 
 import {
   formatCurrencyFromUSD,
+  formatUSD,
   formatQuotaWithCurrency,
   getCurrencyDisplay,
   getCurrencyFractionDigits,
@@ -252,6 +253,15 @@ export function formatTimeStr(date: Date): string {
  */
 export function formatLogQuota(quota: number): string {
   return formatQuotaWithCurrency(quota, {
+    digitsLarge: 4,
+    digitsSmall: 6,
+    abbreviate: false,
+  })
+}
+
+/** Keep the usage detail ledger in its original USD accounting units. */
+export function formatLogQuotaUSD(quota: number): string {
+  return formatUSD(quota / getCurrencyDisplay().config.quotaPerUnit, {
     digitsLarge: 4,
     digitsSmall: 6,
     abbreviate: false,

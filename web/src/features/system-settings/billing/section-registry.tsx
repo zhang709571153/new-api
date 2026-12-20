@@ -138,6 +138,8 @@ const BILLING_SECTIONS = [
           EpayId: settings.EpayId,
           EpayKey: settings.EpayKey,
           EpaySignType: settings['payment_setting.epay_sign_type'],
+          EpayCompatibilityMode:
+            settings['payment_setting.epay_compatibility_mode'],
           EpayMerchantPrivateKey:
             settings['payment_setting.epay_merchant_private_key'],
           EpayPlatformPublicKey:

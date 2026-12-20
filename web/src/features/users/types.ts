@@ -36,6 +36,7 @@ export const userSchema = z.object({
   id: z.number(),
   username: z.string(),
   display_name: z.string(),
+  registration_site: z.string().optional(),
   password: z.string().optional(),
   github_id: z.string().optional(),
   oidc_id: z.string().optional(),
@@ -93,6 +94,7 @@ export interface GetUsersParams {
   page_size?: number
   sort_by?: UserSortBy
   sort_order?: UserSortOrder
+  registration_site?: string
 }
 
 export interface GetUsersResponse {
@@ -115,6 +117,7 @@ export interface SearchUsersParams {
   page_size?: number
   sort_by?: UserSortBy
   sort_order?: UserSortOrder
+  registration_site?: string
 }
 
 export interface UserFormData {
@@ -125,6 +128,7 @@ export interface UserFormData {
   quota?: number // Only used when updating user
   group?: string // Only used when updating user
   remark?: string // Only used when updating user
+  registration_site?: string // Root-only immutable site assignment
   admin_permissions?: AdminPermissionMatrix
 }
 

@@ -27,11 +27,18 @@ import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge, type StatusVariant } from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { toIntlLocale } from '@/i18n/languages'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import dayjs from '@/lib/dayjs'
-import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
+import {
+  formatLogQuota,
+  formatNumber,
+  formatTimestampToDate,
+} from '@/lib/format'
 
 import type { UsageLog } from '../data/schema'
+import { getRecordedGroupRatio } from '../lib/billed-price'
+import { getServiceTierBadgeVariant } from '../lib/billing-source'
 import { formatModelName, logTokenName, parseLogOther } from '../lib/format'
 import {
   getLogTypeConfig,
@@ -60,9 +67,11 @@ type LogField = {
 /** Mobile summaries use tappable fields; desktop tooltip cells cannot reveal full text on touch. */
 export function CommonLogMobileCard<TData>(props: {
   log: UsageLog
+  isAdmin: boolean
   cells: Map<string, Cell<TData, unknown>>
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const context = useUsageLogsContext()
   const [selectedField, setSelectedField] = useState<FieldName | null>(null)
   const log = props.log
@@ -72,10 +81,7 @@ export function CommonLogMobileCard<TData>(props: {
   const model = formatModelName(log)
   const config = getLogTypeConfig(log.type, other)
   const group = log.group || other?.group || ''
-  const groupRatio =
-    other?.user_group_ratio != null && other.user_group_ratio !== -1
-      ? other.user_group_ratio
-      : other?.group_ratio
+  const groupRatio = props.isAdmin ? getRecordedGroupRatio(other) : null
   const fields: Record<FieldName, LogField> = {
     model: {
       label: t('Model'),
@@ -133,26 +139,42 @@ export function CommonLogMobileCard<TData>(props: {
       (other?.cache_creation_tokens_1h || 0) ||
     other?.cache_creation_tokens ||
     0
+  const reasoningTokens = other?.reasoning_tokens || 0
+  const billedServiceTier =
+    other?.billed_service_tier && other.billed_service_tier !== 'default'
+      ? other.billed_service_tier
+      : null
   const showTokens =
     displayable &&
     props.cells.has('prompt_tokens') &&
     (log.prompt_tokens > 0 ||
       log.completion_tokens > 0 ||
-      cacheRead > 0 ||
-      cacheWrite > 0)
+      other?.cache_tokens !== undefined ||
+      cacheWrite > 0 ||
+      reasoningTokens > 0)
 
   return (
     <div className='min-w-0 space-y-2.5 text-sm leading-5'>
       <div className='flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2'>
         {fields.model.visible && (
-          <div className='min-w-0 flex-[1_1_10rem]'>
+          <div className='flex min-w-0 flex-[1_1_10rem] flex-wrap items-center gap-1.5'>
             <ModelBadge
               modelName={model.name}
-              actualModel={model.actualModel}
-              responseModel={model.responseModel}
+              actualModel={props.isAdmin ? model.actualModel : undefined}
+              responseModel={props.isAdmin ? model.responseModel : undefined}
               wrapText
               onInspect={() => setSelectedField('model')}
             />
+            {billedServiceTier ? (
+              <StatusBadge
+                label={billedServiceTier}
+                variant={getServiceTierBadgeVariant(billedServiceTier)}
+                size='sm'
+                showDot={false}
+                copyable={false}
+                data-service-tier={billedServiceTier}
+              />
+            ) : null}
           </div>
         )}
         {fields.cost.visible && costCell && (
@@ -293,23 +315,33 @@ export function CommonLogMobileCard<TData>(props: {
           <span>
             {t('Input')}{' '}
             <span className='text-foreground tabular-nums'>
-              {log.prompt_tokens.toLocaleString()}
+              {formatNumber(log.prompt_tokens, locale)}
             </span>
           </span>
           <span>
             {t('Output')}{' '}
             <span className='text-foreground tabular-nums'>
-              {log.completion_tokens.toLocaleString()}
+              {formatNumber(log.completion_tokens, locale)}
             </span>
           </span>
-          {cacheRead > 0 && (
+          {other?.cache_tokens !== undefined && (
             <span>
-              {t('Cache')} ↓ {cacheRead.toLocaleString()}
+              {t('Cached input')} {formatNumber(cacheRead, locale)}
             </span>
           )}
           {cacheWrite > 0 && (
             <span>
-              {t('Cache')} ↑ {cacheWrite.toLocaleString()}
+              {t('Cache')} ↑ {formatNumber(cacheWrite, locale)}
+            </span>
+          )}
+          {reasoningTokens > 0 && (
+            <span>
+              {t('Reasoning')} {formatNumber(reasoningTokens, locale)}
+            </span>
+          )}
+          {other?.usage_estimated === true && (
+            <span className='text-amber-700 dark:text-amber-400'>
+              {t('Estimated usage')}
             </span>
           )}
         </div>
@@ -351,10 +383,13 @@ export function CommonLogMobileCard<TData>(props: {
             <p className='bg-muted rounded-lg p-4 text-base [overflow-wrap:anywhere] whitespace-pre-wrap'>
               {activeField.value}
             </p>
-            {selectedField === 'model' && model.responseModel && (
-              <ResponseModelDetails observation={model.responseModel} />
-            )}
             {selectedField === 'model' &&
+              props.isAdmin &&
+              model.responseModel && (
+                <ResponseModelDetails observation={model.responseModel} />
+              )}
+            {selectedField === 'model' &&
+              props.isAdmin &&
               !model.responseModel &&
               model.actualModel && (
                 <div className='space-y-2'>

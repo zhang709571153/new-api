@@ -33,8 +33,12 @@ interface StatusConfig {
 /**
  * Status badge configuration
  */
-export const STATUS_CONFIG: Record<TopupStatus, StatusConfig> = {
+export const STATUS_CONFIG: Record<string, StatusConfig> = {
   success: {
+    variant: 'success',
+    label: 'Success',
+  },
+  completed: {
     variant: 'success',
     label: 'Success',
   },
@@ -46,13 +50,22 @@ export const STATUS_CONFIG: Record<TopupStatus, StatusConfig> = {
     variant: 'danger',
     label: 'Expired',
   },
+  failed: {
+    variant: 'danger',
+    label: 'Failed',
+  },
+  cancelled: {
+    variant: 'neutral',
+    label: 'Cancelled',
+  },
 }
 
 /**
  * Get status badge configuration
  */
-export function getStatusConfig(status: TopupStatus): StatusConfig {
-  return STATUS_CONFIG[status] || STATUS_CONFIG.pending
+export function getStatusConfig(status: TopupStatus | string): StatusConfig {
+  const normalized = String(status || '').toLowerCase()
+  return STATUS_CONFIG[normalized] || STATUS_CONFIG.pending
 }
 
 /**
@@ -63,6 +76,11 @@ export const PAYMENT_METHOD_NAMES: Record<string, string> = {
   alipay: 'Alipay',
   wxpay: 'WeChat Pay',
   waffo: 'Waffo',
+  waffo_pancake: 'Waffo Pancake',
+  creem: 'Creem',
+  epay: 'Online Payment',
+  balance: 'Wallet Balance',
+  wallet: 'Wallet Balance',
 }
 
 /**

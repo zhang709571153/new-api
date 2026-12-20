@@ -199,6 +199,11 @@ export type RequestPluginAdminStep = {
   findings?: { rule: string; category?: string; count: number }[]
 }
 
+export type FundingSourceType =
+  | 'team_subscription'
+  | 'personal_subscription'
+  | 'personal_wallet'
+
 export interface LogOtherData {
   admin_info?: {
     request_policy?: PolicyEvent[]
@@ -314,6 +319,10 @@ export interface LogOtherData {
   request_rules?: RequestRuleTrace[]
   usage_facts?: Record<string, string | number>
   reasoning_effort?: string
+  reasoning_tokens?: number
+  usage_estimated?: boolean
+  billed_service_tier?: string
+  service_tier_reported?: boolean
   image?: boolean
   image_ratio?: number
   image_output?: number
@@ -334,6 +343,7 @@ export interface LogOtherData {
   po?: string[]
   request_plugins?: RequestPluginRecordItem[]
   billing_source?: string
+  funding_source?: FundingSourceType | string
   group?: string
   stream_status?: {
     status?: string

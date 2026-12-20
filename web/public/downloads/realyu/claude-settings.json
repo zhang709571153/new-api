@@ -1,0 +1,60 @@
+{
+  "profile": {
+    "inferenceProvider": "gateway",
+    "inferenceGatewayBaseUrl": "https://api.realyu.fun",
+    "inferenceGatewayAuthScheme": "bearer",
+    "modelDiscoveryEnabled": false,
+    "inferenceModels": [
+      {
+        "name": "claude-opus-5-5",
+        "labelOverride": "Claude Opus 5.5"
+      },
+      {
+        "name": "claude-fable-5-2",
+        "labelOverride": "Claude Fable 5.2"
+      },
+      {
+        "name": "claude-sonnet-5-5",
+        "labelOverride": "Claude Sonnet 5.5"
+      },
+      {
+        "name": "claude-haiku-4-5-20251001",
+        "labelOverride": "Claude Haiku 4.5"
+      }
+    ],
+    "desktopHome": "off",
+    "isClaudeCodeForDesktopEnabled": true,
+    "claudeAiImport": {
+      "enabled": true
+    }
+  },
+  "scopes": {
+    "personal": {
+      "id": "b8856324-d766-40c3-97c9-69d15d5d6f98",
+      "name": "RealYu Personal"
+    },
+    "team": {
+      "id": "383c255f-cd3a-4fb8-b801-a8920f00fd07",
+      "name": "RealYu Team"
+    }
+  },
+  "claudeCode": {
+    "model": "opus",
+    "env": {
+      "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",
+      "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5-20251001",
+      "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5-2",
+      "ANTHROPIC_DEFAULT_MODEL": "claude-opus-5-5"
+    }
+  },
+  "clearProviderEnv": [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "ANTHROPIC_MODEL"
+  ]
+}

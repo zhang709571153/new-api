@@ -29,6 +29,7 @@ import {
   StaticDataTable,
   staticDataTableClassNames as tableStyles,
 } from '@/components/data-table'
+import { toIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
 import {
@@ -38,22 +39,23 @@ import {
 } from '../lib/mock-stats'
 import type { PricingModel } from '../types'
 
-const COMPACT_NUMBER = new Intl.NumberFormat(undefined, {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-})
+function getRankBadgePalette(rank: number): string {
+  if (rank === 1) {
+    return 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+  }
+  if (rank === 2) {
+    return 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300'
+  }
+  if (rank === 3) {
+    return 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300'
+  }
+  return 'bg-muted text-muted-foreground'
+}
 
 function RankBadge(props: { rank: number }) {
   const rank = props.rank
   const isPodium = rank <= 3
-  const palette =
-    rank === 1
-      ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
-      : rank === 2
-        ? 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300'
-        : rank === 3
-          ? 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300'
-          : 'bg-muted text-muted-foreground'
+  const palette = getRankBadgePalette(rank)
   return (
     <span
       className={cn(
@@ -66,16 +68,19 @@ function RankBadge(props: { rank: number }) {
   )
 }
 
+function getGrowthPalette(value: number): string {
+  if (value > 0) {
+    return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+  }
+  if (value < 0) {
+    return 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+  }
+  return 'bg-muted text-muted-foreground'
+}
+
 function GrowthChip(props: { value: number }) {
   const value = props.value
-  const isUp = value > 0
-  const isDown = value < 0
-  const palette = isUp
-    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-    : isDown
-      ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
-      : 'bg-muted text-muted-foreground'
-  const Icon = isUp ? ArrowUpRight : isDown ? ArrowDownRight : null
+  const palette = getGrowthPalette(value)
   const formatted = `${value > 0 ? '+' : ''}${value.toFixed(1)}%`
   return (
     <span
@@ -84,7 +89,8 @@ function GrowthChip(props: { value: number }) {
         palette
       )}
     >
-      {Icon && <Icon className='size-3' />}
+      {value > 0 && <ArrowUpRight className='size-3' />}
+      {value < 0 && <ArrowDownRight className='size-3' />}
       {formatted}
     </span>
   )
@@ -108,7 +114,16 @@ function AppLink(props: { app: AppRanking }) {
 }
 
 export function ModelDetailsApps(props: { model: PricingModel }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const compactNumber = useMemo(
+    () =>
+      new Intl.NumberFormat(locale, {
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      }),
+    [locale]
+  )
   const apps = useMemo(() => buildAppRankings(props.model, 12), [props.model])
 
   if (apps.length === 0) {
@@ -140,7 +155,7 @@ export function ModelDetailsApps(props: { model: PricingModel }) {
             {t('Monthly tokens')}
           </div>
           <div className='text-foreground mt-1 font-mono text-lg font-semibold tabular-nums'>
-            {COMPACT_NUMBER.format(totalMonthlyTokens)}
+            {compactNumber.format(totalMonthlyTokens)}
           </div>
           <p className='text-muted-foreground/70 text-[11px]'>
             {t('Aggregated across the apps below')}

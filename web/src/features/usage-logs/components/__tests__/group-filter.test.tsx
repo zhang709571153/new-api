@@ -126,10 +126,12 @@ it('loads personal groups and filters choices without submitting until Search', 
   const router = await renderFilter()
   const input = screen.getByRole('combobox', { name: 'Group' })
   await userEvent.click(input)
-  expect(await screen.findByRole('option', { name: 'default' })).toBeVisible()
+  expect(
+    await screen.findByRole('option', { name: 'Default Group' })
+  ).toBeVisible()
   await userEvent.type(input, 'prem')
   expect(
-    screen.queryByRole('option', { name: 'default' })
+    screen.queryByRole('option', { name: 'Default Group' })
   ).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('option', { name: 'premium' }))
   expect(input).toHaveValue('premium')
@@ -158,9 +160,9 @@ it('confirms a keyboard choice before Enter submits the selected group', async (
   const router = await renderFilter()
   const input = screen.getByRole('combobox', { name: 'Group' })
   await userEvent.click(input)
-  await screen.findByRole('option', { name: 'default' })
+  await screen.findByRole('option', { name: 'Default Group' })
   await userEvent.keyboard('{ArrowDown}{Enter}')
-  expect(input).toHaveValue('default')
+  expect(input).toHaveValue('Default Group')
   expect(input).toHaveAttribute('aria-expanded', 'false')
   expect(router.state.location.search).not.toHaveProperty('group')
   await userEvent.keyboard('{Enter}')
@@ -205,12 +207,34 @@ it('resets the selected group and restores a group from URL navigation', async (
   await waitFor(() => expect(input).toHaveValue('retired'))
 })
 
+it('keeps the personal scope when applying and resetting filters', async () => {
+  const router = await renderFilter('/usage-logs/common?scope=self')
+  await userEvent.type(
+    screen.getByRole('combobox', { name: 'Group' }),
+    'default'
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({
+      scope: 'self',
+      group: 'default',
+    })
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  await waitFor(() =>
+    expect(router.state.location.search).not.toHaveProperty('group')
+  )
+  expect(router.state.location.search).toMatchObject({ scope: 'self' })
+})
+
 it('keeps a selected group visible on focus and can clear it without choosing another option', async () => {
   const router = await renderFilter('/usage-logs/common?group=premium')
   const input = screen.getByRole('combobox', { name: 'Group' })
   await userEvent.click(input)
   expect(input).toHaveValue('premium')
-  expect(await screen.findByRole('option', { name: 'default' })).toBeVisible()
+  expect(
+    await screen.findByRole('option', { name: 'Default Group' })
+  ).toBeVisible()
   await userEvent.clear(input)
   await userEvent.keyboard('{Enter}')
   await waitFor(() =>

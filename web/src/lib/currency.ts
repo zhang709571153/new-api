@@ -485,6 +485,20 @@ export function formatBillingCurrencyFromUSD(
   return formatCurrencyValue(value, merged, meta)
 }
 
+/** Format a USD price without applying the account display currency. */
+export function formatUSD(
+  amount: number | null | undefined,
+  options?: CurrencyFormatOptions
+): string {
+  if (amount == null || Number.isNaN(amount)) return '-'
+  return formatCurrencyValue(amount, mergeOptions(options), {
+    kind: 'currency',
+    currencyCode: 'USD',
+    symbol: '$',
+    exchangeRate: 1,
+  })
+}
+
 /**
  * Format raw quota values (token units) to display currency.
  *

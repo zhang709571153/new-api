@@ -316,6 +316,7 @@ export type BillingSettings = {
   'payment_setting.amount_options': string
   'payment_setting.amount_discount': string
   'payment_setting.epay_sign_type': string
+  'payment_setting.epay_compatibility_mode': string
   'payment_setting.epay_merchant_private_key': string
   'payment_setting.epay_platform_public_key': string
   'payment_setting.compliance_confirmed': boolean

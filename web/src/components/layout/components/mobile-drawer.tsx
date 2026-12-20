@@ -32,6 +32,7 @@ import type { AuthUser } from '@/stores/auth-store'
 
 import { MOBILE_DRAWER_ANIMATION, MOBILE_DRAWER_CONFIG } from '../constants'
 import type { TopNavLink } from '../types'
+import { HeaderLogo } from './header-logo'
 
 /**
  * Brand logo component with skeleton loading
@@ -45,27 +46,27 @@ interface BrandLogoProps {
   onClick?: () => void
 }
 
-function BrandLogo({
-  homeUrl,
-  displayLogo,
-  displaySiteName,
-  loading,
-  logoLoaded,
-  onClick,
-}: BrandLogoProps) {
+function BrandLogo(props: BrandLogoProps) {
   return (
     <Link
-      to={homeUrl}
+      to={props.homeUrl}
+      aria-label={props.displaySiteName}
       className='flex items-center gap-2 text-xl font-bold'
-      onClick={onClick}
+      onClick={props.onClick}
     >
-      <div className='relative h-6 w-6'>
-        {loading || !logoLoaded ? (
-          <Skeleton className='absolute inset-0 rounded-full' />
-        ) : null}
-        {displayLogo}
-      </div>
-      {loading ? <Skeleton className='h-5 w-20' /> : displaySiteName}
+      {props.loading ? (
+        <Skeleton className='h-7 w-32' />
+      ) : (
+        props.displayLogo || (
+          <HeaderLogo
+            src=''
+            alt={props.displaySiteName}
+            loading={props.loading}
+            logoLoaded={props.logoLoaded}
+            className='h-7 w-auto'
+          />
+        )
+      )}
     </Link>
   )
 }

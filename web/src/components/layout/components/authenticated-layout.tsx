@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { CSSProperties, ReactNode } from 'react'
+
 import { CommandMenu } from '@/components/command-menu'
 import { AnimatedOutlet } from '@/components/page-transition'
 import { SkipToMain } from '@/components/skip-to-main'
@@ -26,12 +28,19 @@ import { getCookie } from '@/lib/cookies'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { LayoutShellContext } from '../lib/layout-shell-context'
 import { AppHeader } from './app-header'
 import { AppSidebar } from './app-sidebar'
+import { Main } from './main'
 
 type AuthenticatedLayoutProps = {
-  children?: React.ReactNode
+  children?: ReactNode
 }
+
+const SIDEBAR_SHELL_STYLE = {
+  '--app-header-height': '0px',
+  '--sidebar-width': '15rem',
+} as CSSProperties
 
 export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
   const defaultOpen = getCookie('sidebar_state') !== 'false'
@@ -40,28 +49,34 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
   if (!signedIn) return null
 
   return (
-    <LayoutProvider>
-      <SearchProvider>
-        <SidebarProvider defaultOpen={defaultOpen} className='flex-col'>
-          <SkipToMain />
-          <AppHeader />
-          <div className='flex min-h-0 w-full flex-1'>
+    <LayoutShellContext value='authenticated'>
+      <LayoutProvider>
+        <SearchProvider>
+          <SidebarProvider
+            defaultOpen={defaultOpen}
+            style={SIDEBAR_SHELL_STYLE}
+          >
+            <SkipToMain />
             <AppSidebar />
             <SidebarInset
               id='content'
               className={cn(
                 '@container/content',
-                'h-[calc(100svh-var(--app-header-height,0px))]',
-                'min-h-0 overflow-hidden',
-                'peer-data-[variant=inset]:h-[calc(100svh-var(--app-header-height,0px)-(var(--spacing)*4))]'
+                'h-svh min-h-0 overflow-hidden',
+                'peer-data-[variant=inset]:h-[calc(100svh-(var(--spacing)*4))]'
               )}
             >
-              {props.children ?? <AnimatedOutlet />}
+              <AppHeader className='max-w-none!' />
+              {props.children ? (
+                <Main className='overflow-y-auto'>{props.children}</Main>
+              ) : (
+                <AnimatedOutlet />
+              )}
             </SidebarInset>
-          </div>
-        </SidebarProvider>
-        <CommandMenu />
-      </SearchProvider>
-    </LayoutProvider>
+          </SidebarProvider>
+          <CommandMenu />
+        </SearchProvider>
+      </LayoutProvider>
+    </LayoutShellContext>
   )
 }

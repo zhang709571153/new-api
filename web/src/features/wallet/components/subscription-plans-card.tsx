@@ -16,18 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Crown, RefreshCw, Sparkles, Check } from 'lucide-react'
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { Check, Crown, RefreshCw, Users } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import {
-  StatusBadge,
-  dotColorMap,
-  textColorMap,
-} from '@/components/status-badge'
+import { EmptyState } from '@/components/empty-state'
+import { StatusBadge } from '@/components/status-badge'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import {
   Select,
@@ -37,9 +35,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import { TitledCard } from '@/components/ui/titled-card'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Tooltip,
   TooltipContent,
@@ -51,15 +48,25 @@ import {
   updateBillingPreference,
 } from '@/features/subscriptions/api'
 import { SubscriptionPurchaseDialog } from '@/features/subscriptions/components/dialogs/subscription-purchase-dialog'
-import { formatDuration, formatResetPeriod } from '@/features/subscriptions/lib'
+import {
+  calculatePlanValueSummary,
+  formatDuration,
+  normalizePlanCurrency,
+  normalizePlanFundingScope,
+  type PlanFundingScope,
+} from '@/features/subscriptions/lib'
 import type {
   PlanRecord,
   UserSubscriptionRecord,
 } from '@/features/subscriptions/types'
+import { getWorkspaceTeam, type TeamInfo } from '@/features/workspace/api'
+import { useSystemConfig } from '@/hooks/use-system-config'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatQuota } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import type { PaymentMethod, TopupInfo } from '../types'
 
@@ -67,6 +74,10 @@ interface SubscriptionPlansCardProps {
   topupInfo: TopupInfo | null
   onAvailabilityChange?: (available: boolean) => void
   userQuota?: number
+  initialScope?: PlanFundingScope
+  forceVisible?: boolean
+  refreshTrigger?: number
+  onNavigateToTeam?: () => void
   onPurchaseSuccess?: () => void | Promise<void>
 }
 
@@ -94,13 +105,13 @@ function getBillingPreferenceLabel(
   }
 }
 
-export function SubscriptionPlansCard({
-  topupInfo,
-  onAvailabilityChange,
-  userQuota,
-  onPurchaseSuccess,
-}: SubscriptionPlansCardProps) {
-  const { t } = useTranslation()
+export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language) ?? 'en'
+  const isZh = locale.toLowerCase().startsWith('zh')
+  const { currency } = useSystemConfig()
+  const currentUserId = useAuthStore((state) => state.auth.user?.id)
+  const currentUserGroup = useAuthStore((state) => state.auth.user?.group)
 
   const [plans, setPlans] = useState<PlanRecord[]>([])
   const [activeSubscriptions, setActiveSubscriptions] = useState<
@@ -113,18 +124,29 @@ export function SubscriptionPlansCard({
     useState('subscription_first')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [manualScope, setManualScope] = useState<{
+    forInitial: PlanFundingScope | undefined
+    scope: PlanFundingScope
+  } | null>(null)
+  const [ownedTeam, setOwnedTeam] = useState<TeamInfo | null>(null)
+  const [nowSeconds, setNowSeconds] = useState(() => Date.now() / 1000)
 
   const [purchaseOpen, setPurchaseOpen] = useState(false)
   const [selectedPlan, setSelectedPlan] = useState<PlanRecord | null>(null)
 
-  const enableStripe = !!topupInfo?.enable_stripe_topup
-  const enableCreem = !!topupInfo?.enable_creem_topup
-  const enableWaffoPancake = !!topupInfo?.enable_waffo_pancake_topup
-  const enableOnlineTopUp = !!topupInfo?.enable_online_topup
+  const enableStripe = !!props.topupInfo?.enable_stripe_topup
+  const enableCreem = !!props.topupInfo?.enable_creem_topup
+  const enableWaffoPancake = !!props.topupInfo?.enable_waffo_pancake_topup
+  const enableOnlineTopUp = !!props.topupInfo?.enable_online_topup
   const epayMethods = useMemo(
-    () => getEpayMethods(topupInfo?.pay_methods),
-    [topupInfo?.pay_methods]
+    () => getEpayMethods(props.topupInfo?.pay_methods),
+    [props.topupInfo?.pay_methods]
   )
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowSeconds(Date.now() / 1000), 30000)
+    return () => clearInterval(timer)
+  }, [])
 
   const fetchPlans = useCallback(async () => {
     try {
@@ -153,19 +175,113 @@ export function SubscriptionPlansCard({
     }
   }, [])
 
+  const fetchOwnedTeam = useCallback(async () => {
+    if (!currentUserId) {
+      setOwnedTeam(null)
+      return
+    }
+    try {
+      const teamData = await getWorkspaceTeam()
+      if (teamData?.team && teamData.team.owner_user_id === currentUserId) {
+        setOwnedTeam(teamData.team)
+      } else {
+        setOwnedTeam(null)
+      }
+    } catch {
+      // Best-effort check so plan display continues even if workspace API is unavailable.
+    }
+  }, [currentUserId])
+
   useEffect(() => {
     const init = async () => {
       setLoading(true)
-      await Promise.all([fetchPlans(), fetchSelfSubscription()])
+      await Promise.all([
+        fetchPlans(),
+        fetchSelfSubscription(),
+        fetchOwnedTeam(),
+      ])
       setLoading(false)
     }
-    init()
-  }, [fetchPlans, fetchSelfSubscription])
+    void init()
+  }, [fetchPlans, fetchSelfSubscription, fetchOwnedTeam])
+
+  useEffect(() => {
+    if (!props.refreshTrigger || props.refreshTrigger <= 0) return
+    const syncRefresh = async () => {
+      await Promise.all([fetchSelfSubscription(), fetchOwnedTeam()])
+    }
+    void syncRefresh()
+  }, [props.refreshTrigger, fetchSelfSubscription, fetchOwnedTeam])
+
+  const isIplkSiteOrUser = useMemo(() => {
+    const grp = (currentUserGroup || '').trim().toLowerCase()
+    if (grp === 'iplk' || grp.startsWith('iplk_')) return true
+    if (
+      typeof window !== 'undefined' &&
+      window.location.hostname.toLowerCase().includes('iplk')
+    ) {
+      return true
+    }
+    return false
+  }, [currentUserGroup])
+
+  const filterAndSortScopePlans = useCallback(
+    (scope: PlanFundingScope) => {
+      const scoped = plans.filter(
+        (p) =>
+          p?.plan && normalizePlanFundingScope(p.plan.funding_scope) === scope
+      )
+      const siteMatched = scoped.filter((p) => {
+        const title = (p.plan.title || '').trim()
+        const isIplkPlan = /^IPLK\b/i.test(title)
+        return isIplkSiteOrUser ? isIplkPlan : !isIplkPlan
+      })
+      const effective = siteMatched.length > 0 ? siteMatched : scoped
+      return [...effective].sort((a, b) => {
+        const priceDiff =
+          Number(a.plan.price_amount || 0) - Number(b.plan.price_amount || 0)
+        if (priceDiff !== 0) return priceDiff
+        const seatDiff =
+          Number(a.plan.seat_limit || 0) - Number(b.plan.seat_limit || 0)
+        if (seatDiff !== 0) return seatDiff
+        return Number(a.plan.id || 0) - Number(b.plan.id || 0)
+      })
+    },
+    [isIplkSiteOrUser, plans]
+  )
+
+  const personalPlans = useMemo(
+    () => filterAndSortScopePlans('personal'),
+    [filterAndSortScopePlans]
+  )
+
+  const teamPlans = useMemo(
+    () => filterAndSortScopePlans('team'),
+    [filterAndSortScopePlans]
+  )
+
+  let selectedScope: PlanFundingScope = 'personal'
+  if (manualScope && manualScope.forInitial === props.initialScope) {
+    selectedScope = manualScope.scope
+  } else if (
+    props.initialScope === 'personal' ||
+    props.initialScope === 'team'
+  ) {
+    selectedScope = props.initialScope
+  } else if (!loading && personalPlans.length === 0 && teamPlans.length > 0) {
+    selectedScope = 'team'
+  }
+
+  const filteredPlans = selectedScope === 'team' ? teamPlans : personalPlans
 
   const handleRefresh = async () => {
     setRefreshing(true)
     try {
-      await fetchSelfSubscription()
+      await Promise.all([
+        fetchPlans(),
+        fetchSelfSubscription(),
+        fetchOwnedTeam(),
+      ])
     } finally {
       setRefreshing(false)
     }
@@ -192,435 +308,328 @@ export function SubscriptionPlansCard({
 
   const hasActive = activeSubscriptions.length > 0
   const hasAny = allSubscriptions.length > 0
-  const isAvailable = loading || plans.length > 0 || hasAny
-  const disablePref = !hasActive
-  const isSubPref =
-    billingPreference === 'subscription_first' ||
-    billingPreference === 'subscription_only'
+  const isAvailable =
+    loading ||
+    plans.length > 0 ||
+    hasAny ||
+    Boolean(props.forceVisible) ||
+    Boolean(props.initialScope)
 
   const planPurchaseCountMap = useMemo(() => {
     const map = new Map<number, number>()
     for (const sub of allSubscriptions) {
-      const planId = sub?.subscription?.plan_id
+      const planId = sub.subscription?.plan_id
+      const source = sub.subscription?.source
       if (!planId) continue
+      if (source && source !== 'purchase') continue
       map.set(planId, (map.get(planId) || 0) + 1)
     }
     return map
   }, [allSubscriptions])
 
-  useEffect(() => {
-    onAvailabilityChange?.(isAvailable)
-  }, [isAvailable, onAvailabilityChange])
-
   const planTitleMap = useMemo(() => {
     const map = new Map<number, string>()
     for (const p of plans) {
-      if (p?.plan?.id) {
-        map.set(p.plan.id, p.plan.title || '')
+      if (p?.plan?.id && p.plan.title) {
+        map.set(p.plan.id, p.plan.title)
       }
     }
     return map
   }, [plans])
 
   const getRemainingDays = (sub: UserSubscriptionRecord) => {
-    const endTime = sub?.subscription?.end_time || 0
+    const endTime = sub.subscription?.end_time || 0
     if (!endTime) return 0
-    const now = Date.now() / 1000
-    return Math.max(0, Math.ceil((endTime - now) / 86400))
+    const diff = endTime - nowSeconds
+    return Math.max(0, Math.ceil(diff / 86400))
   }
 
   const getUsagePercent = (sub: UserSubscriptionRecord) => {
-    const total = Number(sub?.subscription?.amount_total || 0)
-    const used = Number(sub?.subscription?.amount_used || 0)
+    const total = sub.subscription?.amount_total || 0
+    const used = sub.subscription?.amount_used || 0
     if (total <= 0) return 0
-    return Math.round((used / total) * 100)
+    return Math.min(100, Math.round((used / total) * 100))
+  }
+
+  const { onAvailabilityChange } = props
+  useEffect(() => {
+    onAvailabilityChange?.(isAvailable)
+  }, [isAvailable, onAvailabilityChange])
+
+  if (!isAvailable) {
+    return null
+  }
+
+  const handleGoToTeam = () => {
+    if (props.onNavigateToTeam) {
+      props.onNavigateToTeam()
+      return
+    }
+    window.location.assign('/team')
   }
 
   if (loading) {
     return (
-      <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-        <CardHeader className='border-b p-3 !pb-3 sm:p-5 sm:!pb-5'>
-          <Skeleton className='h-6 w-32' />
-        </CardHeader>
-        <CardContent className='space-y-4 p-3 sm:p-5'>
-          <Skeleton className='h-20 w-full' />
-          <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3'>
-            {['first', 'second', 'third'].map((key) => (
-              <Skeleton key={key} className='h-48 w-full' />
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <section className='space-y-4'>
+        <div className='flex items-center justify-between'>
+          <Skeleton className='h-7 w-32' />
+          <Skeleton className='h-9 w-44 rounded-xl' />
+        </div>
+        <div className='grid grid-cols-1 gap-4 md:grid-cols-3'>
+          {[1, 2, 3].map((idx) => (
+            <Skeleton key={idx} className='h-72 rounded-2xl' />
+          ))}
+        </div>
+      </section>
     )
-  }
-
-  if (plans.length === 0 && !hasAny) {
-    return null
   }
 
   return (
     <>
-      <TitledCard
-        title={t('Subscription Plans')}
-        description={t('Subscribe to a plan for model access')}
-        icon={<Crown className='h-4 w-4' />}
-        iconTone='warning'
-        disableHoverEffect
-        contentClassName='space-y-4 sm:space-y-5'
-      >
-        {/* My subscriptions & billing preference */}
-        <div className='rounded-xl border p-3 sm:p-4'>
-          <div className='flex flex-wrap items-center justify-between gap-2.5 sm:gap-3'>
-            <div className='flex min-w-0 flex-wrap items-center gap-2'>
-              <span className='text-sm font-medium'>
-                {t('My Subscriptions')}
-              </span>
-              <span className='flex items-center gap-1.5 text-xs font-medium'>
-                <span
-                  className={cn(
-                    'size-1.5 shrink-0 rounded-full',
-                    hasActive ? dotColorMap.success : dotColorMap.neutral
-                  )}
-                  aria-hidden='true'
-                />
-                {hasActive ? (
-                  <span className={cn(textColorMap.success)}>
-                    {activeSubscriptions.length} {t('active')}
-                  </span>
-                ) : (
-                  <span className='text-muted-foreground'>
-                    {t('No Active')}
-                  </span>
-                )}
-                {allSubscriptions.length > activeSubscriptions.length && (
-                  <>
-                    <span className='text-muted-foreground/30'>·</span>
-                    <span className='text-muted-foreground'>
-                      {allSubscriptions.length - activeSubscriptions.length}{' '}
-                      {t('expired')}
-                    </span>
-                  </>
-                )}
-              </span>
-            </div>
-            <div className='flex w-full items-center gap-2 sm:w-auto'>
-              <Select
-                items={[
-                  {
-                    value: 'subscription_first',
-                    label: (
-                      <>
-                        {getBillingPreferenceLabel('subscription_first', t)}
-                        {disablePref ? ` (${t('No Active')})` : ''}
-                      </>
-                    ),
-                  },
-                  {
-                    value: 'wallet_first',
-                    label: getBillingPreferenceLabel('wallet_first', t),
-                  },
-                  {
-                    value: 'subscription_only',
-                    label: (
-                      <>
-                        {getBillingPreferenceLabel('subscription_only', t)}
-                        {disablePref ? ` (${t('No Active')})` : ''}
-                      </>
-                    ),
-                  },
-                  {
-                    value: 'wallet_only',
-                    label: getBillingPreferenceLabel('wallet_only', t),
-                  },
-                ]}
-                value={billingPreference}
-                onValueChange={(v) => v !== null && handlePreferenceChange(v)}
-              >
-                <SelectTrigger className='h-8 flex-1 text-xs sm:w-[140px] sm:flex-none'>
-                  <SelectValue>
-                    {getBillingPreferenceLabel(billingPreference, t)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  <SelectGroup>
-                    <SelectItem
-                      value='subscription_first'
-                      disabled={disablePref}
-                    >
-                      {getBillingPreferenceLabel('subscription_first', t)}
-                      {disablePref ? ` (${t('No Active')})` : ''}
-                    </SelectItem>
-                    <SelectItem value='wallet_first'>
-                      {getBillingPreferenceLabel('wallet_first', t)}
-                    </SelectItem>
-                    <SelectItem
-                      value='subscription_only'
-                      disabled={disablePref}
-                    >
-                      {getBillingPreferenceLabel('subscription_only', t)}
-                      {disablePref ? ` (${t('No Active')})` : ''}
-                    </SelectItem>
-                    <SelectItem value='wallet_only'>
-                      {getBillingPreferenceLabel('wallet_only', t)}
-                    </SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <Button
-                variant='ghost'
-                size='icon'
-                className='h-8 w-8'
-                onClick={handleRefresh}
-                disabled={refreshing}
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
-                />
-              </Button>
-            </div>
-          </div>
+      <section className='space-y-4' data-testid='wallet-subscriptions-section'>
+        {/* Header row matching Screenshot 7: 订阅套餐 on left + 个人专享 | 团队专享 on right */}
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <h2 className='text-xl font-bold tracking-tight'>
+            {t('Subscription Plans')}
+          </h2>
 
-          {disablePref && isSubPref && (
-            <p className='text-muted-foreground mt-2 text-xs'>
-              {billingPreference === 'subscription_only'
-                ? t(
-                    'Preference saved as {{pref}}, but no active subscription. Requests will be rejected.',
-                    { pref: t('Subscription Only') }
-                  )
-                : t(
-                    'Preference saved as {{pref}}, but no active subscription. Wallet will be used automatically.',
-                    { pref: t('Subscription First') }
-                  )}
-            </p>
-          )}
-
-          {hasAny && (
-            <>
-              <Separator className='my-3' />
-              <div className='max-h-64 space-y-3 overflow-y-auto pr-1'>
-                {allSubscriptions.map((sub) => {
-                  const subscription = sub.subscription
-                  const totalAmount = Number(subscription?.amount_total || 0)
-                  const usedAmount = Number(subscription?.amount_used || 0)
-                  const remainAmount =
-                    totalAmount > 0 ? Math.max(0, totalAmount - usedAmount) : 0
-                  const planTitle =
-                    planTitleMap.get(subscription?.plan_id) || ''
-                  const remainDays = getRemainingDays(sub)
-                  const usagePercent = getUsagePercent(sub)
-                  const now = Date.now() / 1000
-                  const isExpired = (subscription?.end_time || 0) < now
-                  const isCancelled = subscription?.status === 'cancelled'
-                  const isActive =
-                    subscription?.status === 'active' && !isExpired
-                  const nextResetTime = subscription?.next_reset_time ?? 0
-                  let statusBadge = (
-                    <StatusBadge
-                      label={t('Expired')}
-                      variant='neutral'
-                      copyable={false}
-                    />
-                  )
-                  if (isActive) {
-                    statusBadge = (
-                      <StatusBadge
-                        label={t('Active')}
-                        variant='success'
-                        copyable={false}
-                      />
-                    )
-                  } else if (isCancelled) {
-                    statusBadge = (
-                      <StatusBadge
-                        label={t('Cancelled')}
-                        variant='neutral'
-                        copyable={false}
-                      />
-                    )
-                  }
-
-                  let endTimeLabel = t('Expired at')
-                  if (isActive) {
-                    endTimeLabel = t('Until')
-                  } else if (isCancelled) {
-                    endTimeLabel = t('Cancelled at')
-                  }
-
-                  return (
-                    <div
-                      key={subscription?.id}
-                      className='bg-background rounded-md border p-3 text-xs'
-                    >
-                      <div className='flex items-center justify-between'>
-                        <div className='flex items-center gap-2'>
-                          <span className='font-medium'>
-                            {planTitle
-                              ? `${planTitle} · ${t('Subscription')} #${subscription?.id}`
-                              : `${t('Subscription')} #${subscription?.id}`}
-                          </span>
-                          {statusBadge}
-                        </div>
-                        {isActive && (
-                          <span className='text-muted-foreground'>
-                            {t('{{count}} days remaining', {
-                              count: remainDays,
-                            })}
-                          </span>
-                        )}
-                      </div>
-                      <div className='text-muted-foreground mt-1.5'>
-                        {endTimeLabel}{' '}
-                        {new Date(
-                          (subscription?.end_time || 0) * 1000
-                        ).toLocaleString()}
-                      </div>
-                      {isActive && nextResetTime > 0 && (
-                        <div className='text-muted-foreground mt-1'>
-                          {t('Next reset')}:{' '}
-                          {new Date(nextResetTime * 1000).toLocaleString()}
-                        </div>
-                      )}
-                      <div className='text-muted-foreground mt-1'>
-                        {t('Total Quota')}:{' '}
-                        {totalAmount > 0 ? (
-                          <Tooltip>
-                            <TooltipTrigger
-                              render={<span className='cursor-help' />}
-                            >
-                              {formatQuota(usedAmount)}/
-                              {formatQuota(totalAmount)} · {t('Remaining')}{' '}
-                              {formatQuota(remainAmount)}
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              {t('Raw Quota')}: {usedAmount}/{totalAmount} ·{' '}
-                              {t('Remaining')} {remainAmount}
-                            </TooltipContent>
-                          </Tooltip>
-                        ) : (
-                          t('Unlimited')
-                        )}
-                        {totalAmount > 0 && (
-                          <span className='ml-2'>
-                            {t('Used')} {usagePercent}%
-                          </span>
-                        )}
-                      </div>
-                      {totalAmount > 0 && isActive && (
-                        <Progress value={usagePercent} className='mt-2 h-1.5' />
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </>
-          )}
-
-          {!hasAny && (
-            <p className='text-muted-foreground mt-2 text-xs'>
-              {t('Subscribe to a plan for model access')}
-            </p>
-          )}
+          <Tabs
+            value={selectedScope}
+            onValueChange={(value) => {
+              setManualScope({
+                forInitial: props.initialScope,
+                scope: value === 'team' ? 'team' : 'personal',
+              })
+            }}
+          >
+            <TabsList className='rounded-xl p-1'>
+              <TabsTrigger value='personal' className='rounded-lg px-3.5'>
+                {t('Personal Plans')}
+              </TabsTrigger>
+              <TabsTrigger value='team' className='rounded-lg px-3.5'>
+                {t('Team Plans')}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
 
-        {/* Available plans grid */}
-        {plans.length > 0 ? (
-          <div className='grid grid-cols-1 gap-3 2xl:grid-cols-2 2xl:gap-4'>
-            {plans.map((p, index) => {
+        {selectedScope === 'team' && ownedTeam && (
+          <Alert>
+            <AlertDescription className='flex flex-wrap items-center justify-between gap-2 text-xs'>
+              <span>
+                {t(
+                  'You already own team "{{name}}". Manage members and invitations on the team page.',
+                  { name: ownedTeam.name }
+                )}
+              </span>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                onClick={handleGoToTeam}
+              >
+                {t('Go to My Team')}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* 3-column Plan Cards Grid matching Screenshot 7 */}
+        {filteredPlans.length > 0 ? (
+          <div className='grid grid-cols-1 gap-4 md:grid-cols-3'>
+            {filteredPlans.map((p, index) => {
               const plan = p?.plan
               if (!plan) return null
               const totalAmount = Number(plan.total_amount || 0)
-              const price = Number(plan.price_amount || 0).toFixed(2)
-              const isPopular = index === 0 && plans.length > 1
+              const weeklyAmount = Number(plan.weekly_amount || 0)
+              const seatLimit = Number(plan.seat_limit || 0)
+              const isTeamPlan =
+                normalizePlanFundingScope(plan.funding_scope) === 'team'
+              const planCurrencySymbol =
+                normalizePlanCurrency(plan.currency) === 'CNY' ? '¥' : '$'
+              const displayPriceNumber = Number(plan.price_amount || 0).toFixed(
+                2
+              )
+              const valueSummary = calculatePlanValueSummary(plan, currency)
+
+              const trimmedTitle = (plan.title || '').trim()
+              const isRecommended =
+                trimmedTitle === '标准' ||
+                /standard|pro/i.test(trimmedTitle) ||
+                (filteredPlans.length >= 3 && index === 1)
+
               const limit = Number(plan.max_purchase_per_user || 0)
               const count = planPurchaseCountMap.get(plan.id) || 0
               const reached = limit > 0 && count >= limit
 
-              const benefits = [
-                `${t('Validity Period')}: ${formatDuration(plan, t)}`,
-                formatResetPeriod(plan, t) !== t('No Reset')
-                  ? `${t('Quota Reset')}: ${formatResetPeriod(plan, t)}`
-                  : null,
-                totalAmount > 0
-                  ? `${t('Total Quota')}: ${formatQuota(totalAmount)}`
-                  : `${t('Total Quota')}: ${t('Unlimited')}`,
-                limit > 0 ? `${t('Purchase Limit')}: ${limit}` : null,
-                plan.upgrade_group
-                  ? `${t('Upgrade Group')}: ${plan.upgrade_group}`
-                  : null,
-              ].filter(Boolean) as string[]
+              let discountBadgeText = ''
+              if (valueSummary) {
+                if (isZh) {
+                  const fold = (valueSummary.ratio * 10).toFixed(1)
+                  discountBadgeText = t('Approx. {{fold}} fold at full usage', {
+                    fold,
+                  })
+                } else {
+                  discountBadgeText = t(
+                    'Equivalent to {{cost}} per {{base}} quota',
+                    {
+                      cost: valueSummary.costLabel,
+                      base: valueSummary.baseLabel,
+                    }
+                  )
+                }
+              }
 
               return (
                 <Card
                   key={plan.id}
                   data-card-hover='false'
-                  className={cn(isPopular && 'border-primary/70 shadow-sm')}
+                  className={cn(
+                    'group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border p-0 transition-colors',
+                    isRecommended
+                      ? 'border-sky-400 ring-1 ring-sky-200 dark:border-sky-500 dark:ring-sky-900'
+                      : 'border-border hover:border-sky-300 dark:hover:border-sky-800'
+                  )}
                 >
-                  <CardContent className='flex h-full flex-col p-3.5 sm:p-4'>
-                    <div className='mb-2 flex items-start justify-between gap-3'>
-                      <div className='min-w-0'>
-                        <h4 className='truncate font-semibold'>
-                          {plan.title || t('Subscription Plans')}
-                        </h4>
-                        {plan.subtitle && (
-                          <p className='text-muted-foreground truncate text-xs'>
-                            {plan.subtitle}
-                          </p>
+                  {/* Top sky-blue accent bar matching Screenshot 7 */}
+                  <div className='h-1 w-full bg-gradient-to-r from-sky-400 to-[#0077b6]' />
+
+                  <CardContent className='flex flex-1 flex-col p-5'>
+                    {/* Title + Recommended pill */}
+                    <div className='mb-3 space-y-2.5'>
+                      <div className='flex min-w-0 items-start justify-between gap-2'>
+                        <div className='min-w-0'>
+                          <h3 className='truncate text-lg font-bold tracking-tight'>
+                            {plan.title || t('Subscription Plans')}
+                          </h3>
+                          {isTeamPlan && seatLimit > 0 && (
+                            <p className='text-muted-foreground mt-0.5 text-xs'>
+                              {t('{{count}} seats (incl. owner)', {
+                                count: seatLimit,
+                              })}
+                            </p>
+                          )}
+                          {!isTeamPlan && plan.subtitle && (
+                            <p className='text-muted-foreground mt-0.5 truncate text-xs'>
+                              {plan.subtitle}
+                            </p>
+                          )}
+                        </div>
+
+                        {isRecommended && (
+                          <span className='inline-flex shrink-0 items-center rounded-full bg-[#0077b6] px-3 py-1 text-xs font-bold text-white shadow-2xs dark:bg-sky-600'>
+                            {t('Recommended')}
+                          </span>
                         )}
                       </div>
-                      {isPopular && (
-                        <StatusBadge
-                          variant='info'
-                          copyable={false}
-                          className='shrink-0'
-                        >
-                          <Sparkles className='h-3 w-3' />
-                          {t('Recommended')}
-                        </StatusBadge>
+
+                      {/* Price */}
+                      <div className='flex flex-wrap items-baseline gap-1'>
+                        <span className='text-muted-foreground text-base font-medium'>
+                          {planCurrencySymbol}
+                        </span>
+                        <span className='text-foreground text-3xl font-bold tracking-tight tabular-nums'>
+                          {displayPriceNumber}
+                        </span>
+                        <span className='text-muted-foreground text-xs'>
+                          / {formatDuration(plan, t)}
+                        </span>
+                      </div>
+
+                      {/* Green discount badge (`满额约 8.8 折` / `Equivalent to ...`) */}
+                      {discountBadgeText && (
+                        <div>
+                          <span className='inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'>
+                            {discountBadgeText}
+                          </span>
+                        </div>
                       )}
                     </div>
 
-                    <div className='py-2'>
-                      <span className='text-primary text-2xl font-bold'>
-                        ${price}
-                      </span>
-                    </div>
-
-                    <div className='flex-1 space-y-1.5 pb-3'>
-                      {benefits.map((label) => (
-                        <div
-                          key={label}
-                          className='text-muted-foreground flex items-center gap-2 text-xs'
-                        >
-                          <Check className='text-primary h-3 w-3 shrink-0' />
-                          <span>{label}</span>
+                    {/* Soft grey quota summary box (`周额度` & `总额度`) matching Screenshot 7 */}
+                    <div className='bg-muted/60 mb-4 space-y-2 rounded-xl px-3.5 py-3 text-xs'>
+                      {weeklyAmount > 0 && (
+                        <div className='flex items-baseline justify-between gap-2'>
+                          <span className='text-muted-foreground'>
+                            {t('Weekly Quota')}
+                          </span>
+                          <span className='text-foreground font-semibold tabular-nums'>
+                            {formatQuota(weeklyAmount)}
+                          </span>
                         </div>
-                      ))}
+                      )}
+                      <div className='flex items-baseline justify-between gap-2'>
+                        <span className='text-muted-foreground'>
+                          {t('Total Quota')}
+                        </span>
+                        <span className='text-foreground font-semibold tabular-nums'>
+                          {totalAmount > 0
+                            ? formatQuota(totalAmount)
+                            : t('Unlimited')}
+                        </span>
+                      </div>
+                      {isTeamPlan && seatLimit > 0 && (
+                        <div className='flex items-baseline justify-between gap-2'>
+                          <span className='text-muted-foreground'>
+                            {t('Team Seats')}
+                          </span>
+                          <span className='text-foreground font-semibold tabular-nums'>
+                            {t('{{count}} seats (incl. owner)', {
+                              count: seatLimit,
+                            })}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
-                    <Separator className='mb-3' />
+                    {/* Overflow rule checkmark note */}
+                    <p className='text-muted-foreground mb-4 flex items-start gap-1.5 text-xs leading-relaxed'>
+                      <Check className='mt-0.5 size-3.5 shrink-0 text-[#0077b6] dark:text-sky-400' />
+                      <span>
+                        {plan.allow_wallet_overflow !== false
+                          ? t(
+                              'Uses plan quota first, then automatically falls back to account balance.'
+                            )
+                          : t(
+                              'Uses plan quota only; stops when plan quota is exhausted.'
+                            )}
+                      </span>
+                    </p>
 
+                    <div className='flex-1' />
+
+                    {/* Full-width Sky-Blue Subscribe Button */}
                     {reached ? (
                       <Tooltip>
                         <TooltipTrigger render={<div />}>
-                          <Button variant='outline' className='w-full' disabled>
+                          <button
+                            type='button'
+                            disabled
+                            className='bg-muted text-muted-foreground w-full cursor-not-allowed rounded-xl py-2.5 text-sm font-semibold'
+                          >
                             {t('Limit Reached')}
-                          </Button>
+                          </button>
                         </TooltipTrigger>
                         <TooltipContent>
                           {t('Purchase limit reached')} ({count}/{limit})
                         </TooltipContent>
                       </Tooltip>
                     ) : (
-                      <Button
-                        variant='outline'
-                        className='w-full'
+                      <button
+                        type='button'
                         onClick={() => {
                           setSelectedPlan(p)
                           setPurchaseOpen(true)
                         }}
+                        className={cn(
+                          'w-full rounded-xl bg-[#2a9fd6] text-white transition-colors hover:bg-[#0077b6] focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none dark:bg-sky-600 dark:hover:bg-sky-500',
+                          isRecommended
+                            ? 'py-3 text-sm font-bold shadow-sm'
+                            : 'py-2.5 text-sm font-semibold'
+                        )}
                       >
-                        {t('Subscribe Now')}
-                      </Button>
+                        {isTeamPlan ? t('Buy Team Plan') : t('Subscribe Now')}
+                      </button>
                     )}
                   </CardContent>
                 </Card>
@@ -628,18 +637,173 @@ export function SubscriptionPlansCard({
             })}
           </div>
         ) : (
-          <p className='text-muted-foreground py-4 text-center text-sm'>
-            {t('No plans available')}
-          </p>
+          <EmptyState
+            bordered
+            className='min-h-44 py-6'
+            icon={selectedScope === 'team' ? Users : Crown}
+            title={
+              selectedScope === 'team'
+                ? t('No team plans available')
+                : t('No personal plans available')
+            }
+            description={
+              selectedScope === 'team'
+                ? t('Team subscription plans will appear here once published.')
+                : t(
+                    'Personal subscription plans will appear here once published.'
+                  )
+            }
+          />
         )}
-      </TitledCard>
+
+        {/* Active / Past Subscriptions & Billing Preference (shown cleanly below plan cards when present) */}
+        {hasAny && (
+          <Card className='rounded-2xl p-4'>
+            <div className='mb-3 flex flex-wrap items-center justify-between gap-2'>
+              <span className='text-sm font-semibold'>
+                {t('My Subscriptions')}
+              </span>
+              <div className='flex items-center gap-2'>
+                <Select
+                  value={billingPreference}
+                  onValueChange={(value) => {
+                    if (value) void handlePreferenceChange(value)
+                  }}
+                  disabled={!hasActive}
+                >
+                  <SelectTrigger size='sm' className='w-40 text-xs'>
+                    <SelectValue>
+                      {getBillingPreferenceLabel(billingPreference, t)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value='subscription_first'>
+                        {t('Subscription First')}
+                      </SelectItem>
+                      <SelectItem value='wallet_first'>
+                        {t('Wallet First')}
+                      </SelectItem>
+                      <SelectItem value='subscription_only'>
+                        {t('Subscription Only')}
+                      </SelectItem>
+                      <SelectItem value='wallet_only'>
+                        {t('Wallet Only')}
+                      </SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='icon'
+                  className='size-8'
+                  aria-label={t('Refresh')}
+                  onClick={() => void handleRefresh()}
+                  disabled={refreshing}
+                >
+                  <RefreshCw
+                    className={cn('size-3.5', refreshing && 'animate-spin')}
+                  />
+                </Button>
+              </div>
+            </div>
+
+            <div className='max-h-60 space-y-2.5 overflow-y-auto pr-1'>
+              {allSubscriptions.map((sub) => {
+                const subscription = sub.subscription
+                const totalAmount = Number(subscription?.amount_total || 0)
+                const usedAmount = Number(subscription?.amount_used || 0)
+                const weeklyTotal = Number(subscription?.weekly_amount || 0)
+                const weeklyUsed = Number(subscription?.weekly_used || 0)
+                const remainAmount =
+                  totalAmount > 0 ? Math.max(0, totalAmount - usedAmount) : 0
+                const planTitle = planTitleMap.get(subscription?.plan_id) || ''
+                const remainDays = getRemainingDays(sub)
+                const usagePercent = getUsagePercent(sub)
+                const isExpired = (subscription?.end_time || 0) < nowSeconds
+                const isCancelled = subscription?.status === 'cancelled'
+                const isActive =
+                  subscription?.status === 'active' && !isExpired
+                const nextResetTime =
+                  subscription?.weekly_reset_at ||
+                  subscription?.next_reset_time ||
+                  0
+
+                let statusLabel = t('Expired')
+                if (isActive) statusLabel = t('Active')
+                else if (isCancelled) statusLabel = t('Cancelled')
+
+                return (
+                  <div
+                    key={subscription?.id}
+                    className='bg-muted/30 rounded-xl border p-3 text-xs'
+                  >
+                    <div className='flex flex-wrap items-center justify-between gap-2'>
+                      <div className='flex items-center gap-2'>
+                        <span className='font-medium'>
+                          {planTitle
+                            ? `${planTitle} · #${subscription?.id}`
+                            : `${t('Subscription')} #${subscription?.id}`}
+                        </span>
+                        <StatusBadge
+                          label={statusLabel}
+                          variant={isActive ? 'success' : 'neutral'}
+                          copyable={false}
+                        />
+                      </div>
+                      {isActive && (
+                        <span className='text-muted-foreground'>
+                          {t('{{count}} days remaining', { count: remainDays })}
+                        </span>
+                      )}
+                    </div>
+                    <div className='text-muted-foreground mt-1.5 flex flex-wrap gap-x-4 gap-y-1'>
+                      {weeklyTotal > 0 && (
+                        <span>
+                          {t('Weekly Quota')}:{' '}
+                          {formatQuota(Math.max(0, weeklyTotal - weeklyUsed))} /{' '}
+                          {formatQuota(weeklyTotal)}
+                        </span>
+                      )}
+                      {totalAmount > 0 && (
+                        <span>
+                          {t('Total Quota')}: {formatQuota(remainAmount)} /{' '}
+                          {formatQuota(totalAmount)}
+                        </span>
+                      )}
+                      {isActive && nextResetTime > 0 && (
+                        <span>
+                          {t('Next reset')}:{' '}
+                          {new Date(nextResetTime * 1000).toLocaleString(
+                            locale
+                          )}
+                        </span>
+                      )}
+                      <span>
+                        {t('Expires')}:{' '}
+                        {new Date(
+                          (subscription?.end_time || 0) * 1000
+                        ).toLocaleString(locale)}
+                      </span>
+                    </div>
+                    {totalAmount > 0 && isActive && (
+                      <Progress value={usagePercent} className='mt-2 h-1.5' />
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+        )}
+      </section>
 
       <SubscriptionPurchaseDialog
         open={purchaseOpen}
         onOpenChange={(open) => {
           setPurchaseOpen(open)
           if (!open) {
-            fetchSelfSubscription()
+            void Promise.all([fetchSelfSubscription(), fetchOwnedTeam()])
           }
         }}
         plan={selectedPlan}
@@ -648,8 +812,17 @@ export function SubscriptionPlansCard({
         enableWaffoPancake={enableWaffoPancake}
         enableOnlineTopUp={enableOnlineTopUp}
         epayMethods={epayMethods}
-        userQuota={userQuota}
-        onPurchaseSuccess={onPurchaseSuccess}
+        userQuota={props.userQuota}
+        alreadyOwnsTeam={Boolean(ownedTeam)}
+        ownedTeamName={ownedTeam?.name}
+        onNavigateToTeam={props.onNavigateToTeam}
+        onPurchaseSuccess={async () => {
+          await Promise.all([
+            fetchSelfSubscription(),
+            fetchOwnedTeam(),
+            Promise.resolve(props.onPurchaseSuccess?.()),
+          ])
+        }}
         purchaseLimit={
           selectedPlan?.plan?.max_purchase_per_user
             ? Number(selectedPlan.plan.max_purchase_per_user)

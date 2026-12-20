@@ -16,6 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { RealYuWordmark } from '@/components/realyu-brand-icons'
+import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
+import { isRealYuWordmarkSource } from '@/lib/realyu-brand'
+import { getSiteBrand, SITE_BRANDS } from '@/lib/site-brand'
 import { cn } from '@/lib/utils'
 
 interface HeaderLogoProps {
@@ -26,25 +30,38 @@ interface HeaderLogoProps {
   className?: string
 }
 
-/**
- * Logo component for header with loading state
- * Shows image only when fully loaded for smooth UX
- */
-export function HeaderLogo({
-  src,
-  alt = 'logo',
-  loading,
-  logoLoaded,
-  className,
-}: HeaderLogoProps) {
+export function HeaderLogo(props: HeaderLogoProps) {
+  // Status is shared by the mirror hosts and may still contain the default
+  // RealYu logo. The host mapping is authoritative for the visible header.
+  const brand = getSiteBrand()
+  const host =
+    typeof window === 'undefined' ? '' : window.location.hostname.toLowerCase()
+  const mappedBrand = SITE_BRANDS[host]
+  const resolvedSrc = mappedBrand?.logo || props.src || DEFAULT_LOGO
+  const resolvedAlt =
+    props.alt || mappedBrand?.name || brand.name || DEFAULT_SYSTEM_NAME
+  const isMonochrome = brand.shortName === 'IPLK'
+
+  if (isRealYuWordmarkSource(resolvedSrc)) {
+    return (
+      <RealYuWordmark
+        src={resolvedSrc}
+        alt={resolvedAlt}
+        className={cn('h-7 w-auto', props.className)}
+      />
+    )
+  }
+
   return (
     <img
-      src={src}
-      alt={alt}
+      src={resolvedSrc}
+      alt={resolvedAlt}
+      width={180}
+      height={40}
       className={cn(
-        'h-6 w-6 rounded-full transition-opacity duration-200',
-        !loading && logoLoaded ? 'opacity-100' : 'opacity-0',
-        className
+        'block h-10 w-45 max-w-full object-contain',
+        isMonochrome && 'site-logo-monochrome',
+        props.className
       )}
     />
   )

@@ -54,7 +54,7 @@ function makeLog(other: LogOtherData, type = 2): UsageLog {
     user_id: 1,
     created_at: 1,
     type,
-    content: '',
+    content: other.group_ratio != null ? 'Group Ratio raw log' : '',
     username: 'user',
     token_name: 'token',
     model_name: 'wan2.5-i2v-preview',
@@ -325,6 +325,92 @@ test('quota saturation remains first and only billing adds to the counter', () =
     },
   })
   expect(preview.textContent).toBe('Quota clamped+1')
+})
+
+test('ordinary users see historical billed unit prices and no ratio in preview or details', async () => {
+  const preview = renderPreview(
+    {
+      model_ratio: 5,
+      completion_ratio: 5,
+      group_ratio: 0.25,
+      user_group_ratio: -1,
+    },
+    false
+  )
+  expect(preview.textContent).toBe('Standard · $2.5 / $12.5/M')
+  fireEvent.click(preview)
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.queryByText('Group Ratio')).not.toBeInTheDocument()
+  expect(dialog.queryByText('User Exclusive Ratio')).not.toBeInTheDocument()
+  expect(dialog.queryByText('Group Ratio raw log')).not.toBeInTheDocument()
+  expect(dialog.getByText('$2.5/M')).toBeVisible()
+  expect(dialog.getByText('$12.5/M')).toBeVisible()
+})
+
+test('user-exclusive pricing applies to matched tier including cached input', async () => {
+  const preview = renderPreview(
+    {
+      billing_mode: 'tiered_expr',
+      expr_b64: btoa('tier("standard", p * 10 + c * 50 + cr * 1)'),
+      matched_tier: 'standard',
+      cache_tokens: 5,
+      group_ratio: 0.25,
+      user_group_ratio: 0.2,
+    },
+    false
+  )
+  expect(preview).toHaveTextContent('standard · $2 / $10/M')
+  fireEvent.click(preview)
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('$2/M')).toBeVisible()
+  expect(dialog.getByText('$10/M')).toBeVisible()
+  expect(dialog.getByText('$0.2/M')).toBeVisible()
+  expect(dialog.queryByRole('table')).not.toBeInTheDocument()
+  expect(dialog.queryByText('$10.0000')).not.toBeInTheDocument()
+  expect(dialog.queryByText('User Exclusive Ratio')).not.toBeInTheDocument()
+})
+
+test('administrators retain the original unit prices and recorded ratio', async () => {
+  const preview = renderPreview({ model_ratio: 5, group_ratio: 0.2 })
+  expect(preview.textContent).toBe('Standard · $10/M')
+  fireEvent.click(preview)
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('$10/M')).toBeVisible()
+  expect(dialog.getByText('Group Ratio')).toBeVisible()
+  expect(dialog.getByText('0.2000x')).toBeVisible()
+})
+
+test('an explicit zero user ratio stays free in the user preview', () => {
+  const preview = renderPreview(
+    { model_price: 0.15, group_ratio: 0.2, user_group_ratio: 0 },
+    false
+  )
+  expect(preview.textContent).toBe('Per-call · $0')
+})
+
+test('matched request rules are folded into user model prices but not unrelated tool fees', async () => {
+  const preview = renderPreview(
+    {
+      model_price: 0.5,
+      group_ratio: 0.2,
+      request_rules: [
+        { cond: 'fast', multiplier: 2, matched: true },
+        { cond: 'other', multiplier: 3, matched: false },
+      ],
+      image_generation_call: true,
+      image_generation_call_price: 0.15,
+    },
+    false
+  )
+  expect(preview.textContent).toBe('Per-call · $0.2')
+  fireEvent.click(preview)
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('$0.03')).toBeVisible()
+})
+
+test('missing pricing metadata does not fall back to a ratio for ordinary users', () => {
+  const preview = renderPreview({ group_ratio: 0.2 }, false)
+  expect(preview.textContent).toBe('—')
 })
 
 test.each([true, false])(

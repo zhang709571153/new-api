@@ -27,9 +27,14 @@ import { TIME_FUNCTIONS, type ExpressionNode, type TimeFunction } from './types'
 type Translate = (key: string, options?: TOptions) => string
 type Description = {
   text: string
-  kind: 'calendar' | 'clock' | 'combined'
+  kind: 'calendar' | 'clock' | 'combined' | 'request'
   timezone: string
   disjunction?: boolean
+}
+type RequestEquality = {
+  source: 'param' | 'header'
+  path: string
+  value: string
 }
 type TimeComparison = {
   name: TimeFunction
@@ -130,6 +135,90 @@ function describeTimeRange(
   return { text, kind, timezone: first.timezone }
 }
 
+function requestEquality(node: ExpressionNode): RequestEquality | null {
+  if (
+    node.kind !== 'binary' ||
+    node.operator !== '==' ||
+    node.left.kind !== 'call' ||
+    (node.left.name !== 'param' && node.left.name !== 'header') ||
+    node.left.args.length !== 1 ||
+    node.left.args[0].kind !== 'literal' ||
+    typeof node.left.args[0].value !== 'string' ||
+    node.right.kind !== 'literal' ||
+    node.right.value === null
+  ) {
+    return null
+  }
+  return {
+    source: node.left.name,
+    path: node.left.args[0].value,
+    value: String(node.right.value),
+  }
+}
+
+function describeRequestCondition(
+  node: ExpressionNode,
+  t: Translate
+): Description | null {
+  if (
+    node.kind === 'call' &&
+    node.name === 'has' &&
+    node.args.length === 2 &&
+    node.args[0].kind === 'call' &&
+    (node.args[0].name === 'param' || node.args[0].name === 'header') &&
+    node.args[0].args.length === 1 &&
+    node.args[0].args[0].kind === 'literal' &&
+    typeof node.args[0].args[0].value === 'string' &&
+    node.args[1].kind === 'literal' &&
+    typeof node.args[1].value === 'string'
+  ) {
+    const src = node.args[0].name === 'header' ? t('Header') : t('Body param')
+    return {
+      text: `${src} ${node.args[0].args[0].value} ${t('Contains')} "${node.args[1].value}"`,
+      kind: 'request',
+      timezone: '',
+    }
+  }
+  if (
+    node.kind !== 'binary' ||
+    !['==', '!=', '<', '<=', '>', '>='].includes(node.operator) ||
+    node.left.kind !== 'call' ||
+    (node.left.name !== 'param' && node.left.name !== 'header') ||
+    node.left.args.length !== 1 ||
+    node.left.args[0].kind !== 'literal' ||
+    typeof node.left.args[0].value !== 'string' ||
+    node.right.kind !== 'literal'
+  ) {
+    return null
+  }
+  const src = node.left.name === 'header' ? t('Header') : t('Body param')
+  const path = node.left.args[0].value
+  if (
+    node.operator === '!=' &&
+    (node.right.value === null || node.right.value === '')
+  ) {
+    return {
+      text: `${src} ${path} ${t('Exists')}`,
+      kind: 'request',
+      timezone: '',
+    }
+  }
+  const opMap: Record<string, string> = {
+    '==': '=',
+    '!=': '≠',
+    '<': '<',
+    '<=': '≤',
+    '>': '>',
+    '>=': '≥',
+  }
+  const valueText = node.right.value === null ? 'nil' : String(node.right.value)
+  return {
+    text: `${src} ${path} ${opMap[node.operator] ?? node.operator} ${valueText}`,
+    kind: 'request',
+    timezone: '',
+  }
+}
+
 function describeBillingCondition(
   node: ExpressionNode,
   t: Translate,
@@ -137,7 +226,7 @@ function describeBillingCondition(
 ): Description | null {
   if (node.kind === 'unary' && node.operator === '!') {
     const description = describeBillingCondition(node.operand, t, locale)
-    if (!description) return null
+    if (!description || description.kind === 'request') return null
     return {
       ...description,
       text: t('Outside these times: {{condition}}', {
@@ -146,6 +235,8 @@ function describeBillingCondition(
       kind: 'combined',
     }
   }
+  const requestCondition = describeRequestCondition(node, t)
+  if (requestCondition) return requestCondition
   if (
     node.kind === 'binary' &&
     ['<', '<=', '>', '>=', '==', '!='].includes(node.operator) &&
@@ -194,6 +285,28 @@ function describeBillingCondition(
       parts.push(description)
     }
   } else {
+    const equalities = nodes.map((part) => requestEquality(part))
+    if (
+      equalities.length >= 2 &&
+      equalities.every(
+        (item): item is RequestEquality =>
+          item !== null &&
+          item.source === equalities[0]?.source &&
+          item.path === equalities[0]?.path
+      )
+    ) {
+      const firstEq = equalities[0]
+      if (firstEq) {
+        const src = firstEq.source === 'header' ? t('Header') : t('Body param')
+        const values = equalities.map((item) => item.value).join(' / ')
+        return {
+          text: `${src} ${firstEq.path} = ${values}`,
+          kind: 'request',
+          timezone: '',
+          disjunction: true,
+        }
+      }
+    }
     for (const part of nodes) {
       const description = describeBillingCondition(part, t, locale)
       if (!description) return null

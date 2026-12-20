@@ -47,14 +47,24 @@ import {
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { taskUsageUnitLabel } from '@/features/pricing/lib/task-price-display'
 import type { BillingUsageSchema } from '@/features/pricing/types'
+import { toIntlLocale } from '@/i18n/languages'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
-import { formatBillingCurrencyFromUSD } from '@/lib/currency'
-import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
+import { formatUSD } from '@/lib/currency'
+import {
+  formatLogQuota,
+  formatNumber,
+  formatTimestampToDate,
+} from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { LOG_TYPE_ALL_VALUE } from '../../constants'
 import type { UsageLog } from '../../data/schema'
+import {
+  getDisplayedModelPriceRatio,
+  getRecordedGroupRatio,
+} from '../../lib/billed-price'
+import { getServiceTierBadgeVariant } from '../../lib/billing-source'
 import {
   formatModelName,
   decodeBillingExprB64,
@@ -93,24 +103,6 @@ function formatRatioCompact(ratio: number | undefined): string {
     : ratio.toFixed(4).replace(/\.?0+$/, '')
 }
 
-function getGroupRatio(other: LogOtherData | null): number | null {
-  const userGroupRatio = other?.user_group_ratio
-  if (
-    userGroupRatio != null &&
-    userGroupRatio !== -1 &&
-    Number.isFinite(userGroupRatio)
-  ) {
-    return userGroupRatio
-  }
-
-  const groupRatio = other?.group_ratio
-  if (groupRatio != null && groupRatio !== 1 && Number.isFinite(groupRatio)) {
-    return groupRatio
-  }
-
-  return null
-}
-
 function buildDetailSegments(
   log: UsageLog,
   other: LogOtherData | null,
@@ -119,7 +111,14 @@ function buildDetailSegments(
   language: string,
   usageSchema?: BillingUsageSchema
 ): DetailSegment[] {
-  const segments = buildTypeDetailSegments(log, other, t, language, usageSchema)
+  const segments = buildTypeDetailSegments(
+    log,
+    other,
+    t,
+    language,
+    isAdmin,
+    usageSchema
+  )
   const adminSegments: DetailSegment[] = []
   // Quota saturation is a rare, admin-only anomaly marker; surface it first
   // and in danger styling so it stands out on the related billing log. The
@@ -136,6 +135,7 @@ function buildTypeDetailSegments(
   other: LogOtherData | null,
   t: (key: string, opts?: Record<string, unknown>) => string,
   language: string,
+  isAdmin: boolean,
   usageSchema?: BillingUsageSchema
 ): DetailSegment[] {
   // Top-up, audit, and login logs can carry a localized operation descriptor.
@@ -172,10 +172,11 @@ function buildTypeDetailSegments(
   const segments: DetailSegment[] = []
 
   const priceOpts = { digitsLarge: 4, digitsSmall: 6, abbreviate: false }
+  const priceRatio = getDisplayedModelPriceRatio(other, isAdmin)
   const formatPrice = (price: number) =>
-    `${formatBillingCurrencyFromUSD(price, priceOpts)}/M`
+    `${formatUSD(price * priceRatio, priceOpts)}/M`
   const formatPriceCompact = (price: number) =>
-    formatBillingCurrencyFromUSD(price, priceOpts)
+    formatUSD(price * priceRatio, priceOpts)
   const formatPriceList = (prices: string[], showUnit: boolean) => {
     const text = prices.join(' / ')
     return showUnit ? `${text}/M` : text
@@ -199,11 +200,11 @@ function buildTypeDetailSegments(
         const definition = usageSchema?.[field]
         const unitKey = getTaskUsagePriceUnitLabelKey(definition?.unit)
         const unitLabel = taskUsageUnitLabel(definition, language, t(unitKey))
-        return `${field} ${formatTaskUsageUnitPrice(price, { tokenUnit: 'M' })}/${unitLabel}`
+        return `${field} ${formatTaskUsageUnitPrice(price * priceRatio, { tokenUnit: 'M' })}/${unitLabel}`
       })
       if (tier.constant > 0) {
         prices.push(
-          `${t('Additional charge')} ${formatTaskUsageUnitPrice(tier.constant, { tokenUnit: 'M' })}/${t('request')}`
+          `${t('Additional charge')} ${formatTaskUsageUnitPrice(tier.constant * priceRatio, { tokenUnit: 'M' })}/${t('request')}`
         )
       }
       segments.push({
@@ -280,7 +281,7 @@ function buildTypeDetailSegments(
     const isPerCall = isPerCallBilling(modelPrice)
     if (isPerCall && modelPrice != null) {
       segments.push({
-        text: `${t('Per-call')} · ${formatBillingCurrencyFromUSD(modelPrice, priceOpts)}`,
+        text: `${t('Per-call')} · ${formatPriceCompact(modelPrice)}`,
       })
     } else if (other.model_ratio != null) {
       const inputPriceUSD = other.model_ratio * 2.0
@@ -319,7 +320,7 @@ function buildTypeDetailSegments(
           })
         }
       }
-    } else {
+    } else if (isAdmin) {
       const userGroupRatio = other.user_group_ratio
       const groupRatio = other.group_ratio
       const isUserGroup =
@@ -354,7 +355,8 @@ export function useCommonLogsColumns(
   isRoot: boolean,
   showBillingSource = false
 ): ColumnDef<UsageLog>[] {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const currency = useSystemConfigStore((state) => state.config.currency)
   return useMemo(() => {
     const columns: ColumnDef<UsageLog>[] = [
@@ -630,7 +632,7 @@ export function useCommonLogsColumns(
         const displayName = sensitiveVisible ? tokenName : '••••'
         let group = log.group
         if (!group) group = other?.group || ''
-        const groupRatio = getGroupRatio(other)
+        const groupRatio = isAdmin ? getRecordedGroupRatio(other) : null
 
         return (
           <div className='flex max-w-[200px] flex-col gap-0.5'>
@@ -686,15 +688,33 @@ export function useCommonLogsColumns(
           if (!isDisplayableLogType(log.type)) return null
 
           const modelInfo = formatModelName(log)
-          const requestPlugins = parseLogOther(log.other)?.request_plugins
+          const other = parseLogOther(log.other)
+          const requestPlugins = other?.request_plugins
+          const billedServiceTier =
+            other?.billed_service_tier &&
+            other.billed_service_tier !== 'default'
+              ? other.billed_service_tier
+              : null
 
           return (
             <div className='flex w-fit flex-col gap-0.5'>
-              <ModelBadge
-                modelName={modelInfo.name}
-                actualModel={modelInfo.actualModel}
-                responseModel={modelInfo.responseModel}
-              />
+              <div className='flex flex-wrap items-center gap-1'>
+                <ModelBadge
+                  modelName={modelInfo.name}
+                  actualModel={isAdmin ? modelInfo.actualModel : undefined}
+                  responseModel={isAdmin ? modelInfo.responseModel : undefined}
+                />
+                {billedServiceTier ? (
+                  <StatusBadge
+                    label={billedServiceTier}
+                    variant={getServiceTierBadgeVariant(billedServiceTier)}
+                    size='sm'
+                    showDot={false}
+                    copyable={false}
+                    data-service-tier={billedServiceTier}
+                  />
+                ) : null}
+              </div>
               {requestPlugins?.length ? (
                 <RequestPluginLogMarker items={requestPlugins} />
               ) : null}
@@ -705,7 +725,7 @@ export function useCommonLogsColumns(
       },
       {
         accessorKey: 'is_stream',
-        header: t('Stream'),
+        header: t('Response delivery'),
         cell: ({ row }) => {
           const log = row.original
           if (!isTimingLogType(log.type)) return null
@@ -727,11 +747,11 @@ export function useCommonLogsColumns(
             />
           )
         },
-        meta: { label: t('Stream') },
+        meta: { label: t('Response delivery') },
       },
       {
         accessorKey: 'prompt_tokens',
-        header: t('Tokens', { context: 'usage' }),
+        header: t('Input / output tokens'),
         cell: ({ row }) => {
           const log = row.original
           if (!isDisplayableLogType(log.type)) return null
@@ -740,7 +760,11 @@ export function useCommonLogsColumns(
 
           const promptTokens = log.prompt_tokens || 0
           const completionTokens = log.completion_tokens || 0
-          if (promptTokens === 0 && completionTokens === 0) {
+          if (
+            promptTokens === 0 &&
+            completionTokens === 0 &&
+            other?.cache_tokens === undefined
+          ) {
             return <span className='text-muted-foreground text-xs'>-</span>
           }
 
@@ -751,26 +775,40 @@ export function useCommonLogsColumns(
           const cacheWriteTokens = hasSplitCache
             ? cacheWrite5m + cacheWrite1h
             : other?.cache_creation_tokens || 0
+          const reasoningTokens = other?.reasoning_tokens || 0
 
           return (
             <div className='flex flex-col gap-0.5'>
               <span className='font-mono text-xs font-medium tabular-nums'>
-                {promptTokens.toLocaleString()} /{' '}
-                {completionTokens.toLocaleString()}
+                {formatNumber(promptTokens, locale)} /{' '}
+                {formatNumber(completionTokens, locale)}
               </span>
-              {(cacheReadTokens > 0 || cacheWriteTokens > 0) && (
-                <div className='flex items-center gap-1 text-[11px]'>
-                  {cacheReadTokens > 0 && (
+              {(other?.cache_tokens !== undefined ||
+                cacheWriteTokens > 0 ||
+                reasoningTokens > 0) && (
+                <div className='flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px]'>
+                  {other?.cache_tokens !== undefined && (
                     <span className='text-muted-foreground/60'>
-                      {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
+                      {t('Cached input')}{' '}
+                      {formatNumber(cacheReadTokens, locale)}
                     </span>
                   )}
                   {cacheWriteTokens > 0 && (
                     <span className='text-muted-foreground/60'>
-                      ↑ {cacheWriteTokens.toLocaleString()}
+                      ↑ {formatNumber(cacheWriteTokens, locale)}
+                    </span>
+                  )}
+                  {reasoningTokens > 0 && (
+                    <span className='text-muted-foreground/60'>
+                      {t('Reasoning')} {formatNumber(reasoningTokens, locale)}
                     </span>
                   )}
                 </div>
+              )}
+              {other?.usage_estimated === true && (
+                <span className='text-xs text-amber-700 dark:text-amber-400'>
+                  {t('Estimated usage')}
+                </span>
               )}
             </div>
           )
@@ -871,7 +909,7 @@ export function useCommonLogsColumns(
                 )}
               </span>
             )
-          } else if (log.content) {
+          } else if (log.content && (isAdmin || log.type !== 2)) {
             detailPreview = (
               <span className='text-muted-foreground truncate group-hover:underline'>
                 {renderLogContent(other, t) ?? log.content}
@@ -907,5 +945,5 @@ export function useCommonLogsColumns(
     return columns
     // Log formatters read currency settings from the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, isAdmin, isRoot, showBillingSource, currency])
+  }, [t, locale, isAdmin, isRoot, showBillingSource, currency])
 }

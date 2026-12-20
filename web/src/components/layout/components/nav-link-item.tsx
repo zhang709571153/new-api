@@ -20,6 +20,7 @@ import { Link } from '@tanstack/react-router'
 
 import { cn } from '@/lib/utils'
 
+import { splitNavHref } from '../lib/url-utils'
 import type { TopNavLink } from '../types'
 
 interface NavLinkItemProps {
@@ -52,8 +53,14 @@ export function NavLinkItem({ link, className }: NavLinkItemProps) {
     )
   }
 
+  const target = splitNavHref(link.href)
   return (
-    <Link to={link.href} className={linkClassName} disabled={link.disabled}>
+    <Link
+      to={target.to}
+      search={target.search}
+      className={linkClassName}
+      disabled={link.disabled}
+    >
       {link.title}
     </Link>
   )
@@ -76,9 +83,9 @@ export function NavLinkList({
 }: NavLinkListProps) {
   return (
     <>
-      {links.map((link, index) => (
+      {links.map((link) => (
         <NavLinkItem
-          key={index}
+          key={`${link.title}:${link.href}`}
           link={link}
           className={cn(className, itemClassName)}
         />
