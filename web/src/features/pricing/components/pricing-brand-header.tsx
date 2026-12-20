@@ -32,6 +32,7 @@ import { useTranslation } from 'react-i18next'
 import { DataTableViewModeToggle } from '@/components/data-table'
 import { ModelBrandIcon } from '@/components/realyu-brand-icons'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { getSiteBrand } from '@/lib/site-brand'
 import { cn } from '@/lib/utils'
 
 import type { ViewMode } from '../constants'
@@ -148,6 +149,23 @@ export function PricingBrandHeader({
   const isZh = (i18n.resolvedLanguage || i18n.language || '')
     .toLowerCase()
     .startsWith('zh')
+  const isIplkHighPriceSite =
+    getSiteBrand().host === 'iplk-api.realyu.fun'
+
+  const brandCards = isIplkHighPriceSite
+    ? BRAND_CARDS.map((card) => {
+        if (card.key === 'openai') {
+          return { ...card, zhDiscount: '2 折', enDiscount: '80% off', multiplier: '0.2x' }
+        }
+        if (card.key === 'anthropic') {
+          return { ...card, zhDiscount: '3.5 折', enDiscount: '65% off', multiplier: '0.35x' }
+        }
+        if (card.key === 'gemini') {
+          return { ...card, zhDiscount: '2.4 折', enDiscount: '76% off', multiplier: '0.24x' }
+        }
+        return card
+      })
+    : BRAND_CARDS
 
   const modalities: Array<{
     key: PricingModalityTab
@@ -162,8 +180,8 @@ export function PricingBrandHeader({
   ]
 
   const visibleBrandCards = hasOtherBrandModels
-    ? BRAND_CARDS
-    : BRAND_CARDS.filter((c) => c.key !== 'other')
+    ? brandCards
+    : brandCards.filter((c) => c.key !== 'other')
 
   return (
     <div className='space-y-4'>

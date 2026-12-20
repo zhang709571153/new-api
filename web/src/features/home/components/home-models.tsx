@@ -45,7 +45,7 @@ import {
   HOME_BRAND_META,
   HOME_GENERAL_BRAND_ORDER,
   HOME_MEDIA_BRAND_ORDER,
-  HOME_PUBLIC_DISCOUNT_RATIOS,
+  getHomePublicDiscountRatios,
   resolveModelDescriptionKey,
   standardTokenRates,
   taskModelRateSummary,
@@ -150,6 +150,7 @@ export function HomeModels() {
   const exchangeRate = isCny ? currencyConfig.usdExchangeRate || 7 : 1
   const usdToCnyRate = currencyConfig.usdExchangeRate || 7
   const defaultRatio = groupRatio.default
+  const publicDiscountRatios = useMemo(() => getHomePublicDiscountRatios(), [])
 
   const money = (value: number) =>
     new Intl.NumberFormat(locale, {
@@ -204,7 +205,7 @@ export function HomeModels() {
         usdToCnyRate
       )
       const discountRatio =
-        HOME_PUBLIC_DISCOUNT_RATIOS[brand] ?? computedDiscountRatio
+        publicDiscountRatios[brand] ?? computedDiscountRatio
 
       return {
         id: model.model_name,
@@ -220,7 +221,7 @@ export function HomeModels() {
         sourceModel: model,
       }
     })
-  }, [defaultRatio, error, normalizedModels, usdToCnyRate])
+  }, [defaultRatio, error, normalizedModels, publicDiscountRatios, usdToCnyRate])
 
   // Listen to hero marquee pill clicks so clicking any model jumps directly to it
   useEffect(() => {

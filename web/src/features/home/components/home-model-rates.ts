@@ -29,6 +29,7 @@ import {
 import { calculateTokenPrice } from '@/features/pricing/lib/price'
 import type { PricingModel } from '@/features/pricing/types'
 import { isVideoModelName, resolveModelVendor } from '@/lib/realyu-brand'
+import { getSiteBrand } from '@/lib/site-brand'
 
 export type HomeModelFamilyId = 'gpt' | 'claude' | 'gemini' | 'media'
 
@@ -132,6 +133,22 @@ export const HOME_PUBLIC_DISCOUNT_RATIOS: Partial<
   anthropic: 0.24,
   gemini: 0.16,
   seedance: 0.8,
+}
+
+export const HOME_IPLK_PUBLIC_DISCOUNT_RATIOS: Partial<
+  Record<HomeBrandKey, number>
+> = {
+  openai: 0.2,
+  anthropic: 0.35,
+  gemini: 0.24,
+}
+
+export function getHomePublicDiscountRatios(
+  hostname?: string
+): Partial<Record<HomeBrandKey, number>> {
+  return getSiteBrand(hostname).host === 'iplk-api.realyu.fun'
+    ? HOME_IPLK_PUBLIC_DISCOUNT_RATIOS
+    : HOME_PUBLIC_DISCOUNT_RATIOS
 }
 
 /**
