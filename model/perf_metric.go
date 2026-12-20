@@ -59,6 +59,23 @@ func GetPerfMetrics(modelName string, group string, startTs int64, endTs int64) 
 	return metrics, err
 }
 
+// GetPerfMetricsByNames returns metrics for a set of exact stored model names.
+// It is used by the performance API when a customer-facing family represents
+// several internal effort variants.
+func GetPerfMetricsByNames(modelNames []string, group string, startTs int64, endTs int64) ([]PerfMetric, error) {
+	var metrics []PerfMetric
+	if len(modelNames) == 0 {
+		return metrics, nil
+	}
+	query := DB.Model(&PerfMetric{}).
+		Where("model_name IN ? AND bucket_ts >= ? AND bucket_ts <= ?", modelNames, startTs, endTs)
+	if group != "" {
+		query = query.Where(commonGroupCol+" = ?", group)
+	}
+	err := query.Order("bucket_ts ASC").Find(&metrics).Error
+	return metrics, err
+}
+
 type PerfMetricSummary struct {
 	ModelName      string `json:"model_name"`
 	RequestCount   int64  `json:"request_count"`
@@ -131,6 +148,26 @@ func GetRecentPerfMetricSuccessBuckets(modelName string, startTs int64, endTs in
 	var buckets []PerfMetricSummaryBucket
 	err := query.Group("model_name, " + hourBucket).
 		Order("bucket_ts DESC").Limit(limit).Find(&buckets).Error
+	return buckets, err
+}
+
+// GetRecentPerfMetricSuccessBucketsByNames is the family-aware form of the
+// recent history query. The result is still grouped by the exact stored model
+// name so the caller can canonicalize it alongside the main summary query.
+func GetRecentPerfMetricSuccessBucketsByNames(modelNames []string, startTs int64, endTs int64, groups []string, limit int) ([]PerfMetricSummaryBucket, error) {
+	if len(modelNames) == 0 || limit <= 0 || (groups != nil && len(groups) == 0) {
+		return nil, nil
+	}
+	const hourBucket = "bucket_ts - (bucket_ts % 3600)"
+	query := DB.Model(&PerfMetric{}).
+		Select("model_name, "+hourBucket+" AS bucket_ts, SUM(request_count) AS request_count, SUM(success_count) AS success_count").
+		Where("model_name IN ? AND bucket_ts >= ? AND bucket_ts <= ? AND request_count > 0", modelNames, startTs, endTs)
+	if groups != nil {
+		query = query.Where(commonGroupCol+" IN ?", groups)
+	}
+	var buckets []PerfMetricSummaryBucket
+	err := query.Group("model_name, " + hourBucket).
+		Order("bucket_ts DESC").Limit(limit * len(modelNames)).Find(&buckets).Error
 	return buckets, err
 }
 

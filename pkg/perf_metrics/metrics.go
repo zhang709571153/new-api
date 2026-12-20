@@ -162,7 +162,7 @@ func Query(params QueryParams) (QueryResult, error) {
 	allowedGroups := allowedGroupSet(params.AllowedGroups)
 
 	merged := map[bucketKey]counters{}
-	rows, err := model.GetPerfMetrics(params.Model, params.Group, startTs, endTs)
+	rows, err := model.GetPerfMetricsByNames(ModelFamilyMembers(params.Model), params.Group, startTs, endTs)
 	if err != nil {
 		return QueryResult{}, err
 	}
@@ -173,7 +173,7 @@ func Query(params QueryParams) (QueryResult, error) {
 			}
 		}
 		mergeCounters(merged, bucketKey{
-			model:    row.ModelName,
+			model:    CanonicalModelName(row.ModelName),
 			group:    row.Group,
 			bucketTs: row.BucketTs,
 		}, counters{
@@ -189,7 +189,7 @@ func Query(params QueryParams) (QueryResult, error) {
 
 	hotBuckets.Range(func(key, value any) bool {
 		k := key.(bucketKey)
-		if k.model != params.Model || k.bucketTs < startTs || k.bucketTs > endTs {
+		if CanonicalModelName(k.model) != CanonicalModelName(params.Model) || k.bucketTs < startTs || k.bucketTs > endTs {
 			return true
 		}
 		if params.Group != "" && k.group != params.Group {
@@ -200,6 +200,7 @@ func Query(params QueryParams) (QueryResult, error) {
 				return true
 			}
 		}
+		k.model = CanonicalModelName(k.model)
 		mergeCounters(merged, k, value.(*atomicBucket).snapshot())
 		return true
 	})
@@ -220,15 +221,16 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 	queryStartTs := startTs
 
 	recentBuckets := make(map[string]map[int64]counters, len(recentModels))
-	for _, name := range recentModels {
-		if name == "" {
+	for _, requestedName := range recentModels {
+		if requestedName == "" {
 			continue
 		}
+		name := CanonicalModelName(requestedName)
 		if _, exists := recentBuckets[name]; exists {
 			continue
 		}
 		recentBuckets[name] = map[int64]counters{}
-		buckets, err := model.GetRecentPerfMetricSuccessBuckets(name, recentStartTs, endTs, groups, recentSuccessSampleLimit)
+		buckets, err := model.GetRecentPerfMetricSuccessBucketsByNames(ModelFamilyMembers(name), recentStartTs, endTs, groups, recentSuccessSampleLimit)
 		if err != nil {
 			return SummaryAllResult{}, err
 		}
@@ -255,7 +257,7 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 			outputTokens:   row.OutputTokens,
 			generationMs:   row.GenerationMs,
 		}
-		mergeModelBucket(modelBuckets, row.ModelName, row.BucketTs, value)
+		mergeModelBucket(modelBuckets, CanonicalModelName(row.ModelName), row.BucketTs, value)
 	}
 
 	hotBuckets.Range(func(key, value any) bool {
@@ -272,13 +274,14 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 		if snap.requestCount == 0 {
 			return true
 		}
-		if _, requested := recentBuckets[k.model]; requested && k.bucketTs >= recentStartTs {
-			mergeModelBucket(recentBuckets, k.model, k.bucketTs, snap)
+		canonicalModel := CanonicalModelName(k.model)
+		if _, requested := recentBuckets[canonicalModel]; requested && k.bucketTs >= recentStartTs {
+			mergeModelBucket(recentBuckets, canonicalModel, k.bucketTs, snap)
 		}
 		if k.bucketTs < queryStartTs {
 			return true
 		}
-		mergeModelBucket(modelBuckets, k.model, k.bucketTs, snap)
+		mergeModelBucket(modelBuckets, canonicalModel, k.bucketTs, snap)
 		return true
 	})
 
