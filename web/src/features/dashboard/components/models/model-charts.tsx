@@ -23,9 +23,6 @@ import { useTranslation } from 'react-i18next'
 
 import { ModelBrandIcon } from '@/components/realyu-brand-icons'
 import { IconBadge } from '@/components/ui/icon-badge'
-import { formatRealYuTokens } from '@/features/workspace/realyu-format'
-import { toIntlLocale } from '@/i18n/languages'
-import { formatNumber, formatQuota } from '@/lib/format'
 import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { useTheme } from '@/context/theme-provider'
 import {
@@ -37,6 +34,10 @@ import type {
   ModelAnalyticsChartTab,
   QuotaDataItem,
 } from '@/features/dashboard/types'
+import { formatRealYuTokens } from '@/features/workspace/realyu-format'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatDC9UsageFromQuota } from '@/lib/currency'
+import { formatNumber } from '@/lib/format'
 import { useThemeRadiusPx } from '@/lib/theme-radius'
 import type { TimeGranularity } from '@/lib/time'
 import { VCHART_OPTION } from '@/lib/vchart'
@@ -224,10 +225,7 @@ export function ModelCharts(props: ModelChartsProps) {
               </thead>
               <tbody>
                 {topModelRows.map((row) => (
-                  <tr
-                    key={row.modelName}
-                    className='border-border/60 border-t'
-                  >
+                  <tr key={row.modelName} className='border-border/60 border-t'>
                     <td className='py-2 pr-3'>
                       <div className='flex min-w-0 items-center gap-2'>
                         <ModelBrandIcon model={row.modelName} size={18} />
@@ -246,7 +244,7 @@ export function ModelCharts(props: ModelChartsProps) {
                       {formatRealYuTokens(row.tokens, locale)}
                     </td>
                     <td className='py-2 text-right font-medium tabular-nums'>
-                      {formatQuota(row.quota)}
+                      {formatDC9UsageFromQuota(row.quota)}
                     </td>
                   </tr>
                 ))}

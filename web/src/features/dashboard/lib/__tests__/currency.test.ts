@@ -29,15 +29,13 @@ afterEach(() =>
   useSystemConfigStore.setState(useSystemConfigStore.getInitialState(), true)
 )
 it('plots CNY amounts on the same scale as its spending tooltip while preserving raw quota and token counts', () => {
-  useSystemConfigStore
-    .getState()
-    .setConfig({
-      currency: {
-        ...DEFAULT_CURRENCY_CONFIG,
-        quotaDisplayType: 'CNY',
-        usdExchangeRate: 7,
-      },
-    })
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...DEFAULT_CURRENCY_CONFIG,
+      quotaDisplayType: 'CNY',
+      usdExchangeRate: 7,
+    },
+  })
   const charts = processChartData([
     {
       created_at: 1700000000,
@@ -50,19 +48,17 @@ it('plots CNY amounts on the same scale as its spending tooltip while preserving
   const values = (
     charts.spec_line.data as { values: { rawQuota: number; Usage: number }[] }[]
   )[0].values
-  expect(values.find((row) => row.rawQuota === 500000)?.Usage).toBe(7)
-  expect(charts.totalQuotaDisplay).toMatch(/^¥7(?:\.0+)?$/)
+  expect(values.find((row) => row.rawQuota === 500000)?.Usage).toBe(1)
+  expect(charts.totalQuotaDisplay).toMatch(/^¥1(?:\.0+)?$/)
 })
 it('keeps a single accounting unit visible in CNY chart data', () => {
-  useSystemConfigStore
-    .getState()
-    .setConfig({
-      currency: {
-        ...DEFAULT_CURRENCY_CONFIG,
-        quotaDisplayType: 'CNY',
-        usdExchangeRate: 7,
-      },
-    })
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...DEFAULT_CURRENCY_CONFIG,
+      quotaDisplayType: 'CNY',
+      usdExchangeRate: 7,
+    },
+  })
   const charts = processChartData([
     {
       created_at: 1700000000,
@@ -76,8 +72,8 @@ it('keeps a single accounting unit visible in CNY chart data', () => {
     charts.spec_line.data as { values: { rawQuota: number; Usage: number }[] }[]
   )[0].values
   expect(values.find((row) => row.rawQuota === 1)?.Usage).toBeCloseTo(
-    0.000014,
+    0.000002,
     9
   )
-  expect(charts.totalQuotaDisplay).toBe('¥0.000014')
+  expect(charts.totalQuotaDisplay).toBe('¥0.000002')
 })

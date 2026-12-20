@@ -46,6 +46,10 @@ import realyu_migration_delta as migration_delta  # noqa: E402
 # well above the native request range and is reused on every replay so the
 # operation remains idempotent.
 DC9_HISTORY_LOG_ID_OFFSET = 1_000_000_000
+# Keep replayed availability rows outside the native sequence range.  The
+# model/group/bucket unique key makes reruns idempotent while the high ID range
+# avoids colliding with live relay samples already present in the target.
+DC9_HISTORY_PERF_ID_OFFSET = 1_000_000_000
 
 QUOTA_PER_UNIT = 500_000
 QUOTA_DECIMAL = Decimal(QUOTA_PER_UNIT)
@@ -1950,6 +1954,57 @@ def load_dc9_history(history_dir: pathlib.Path) -> dict[str, Any]:
             "missing_optional_tables": missing_optional,
         },
     }
+
+
+def build_dc9_perf_rows(
+    logs: list[dict[str, Any]], *, id_offset: int
+) -> list[dict[str, Any]]:
+    """Aggregate consumed DC9 logs into the native hourly availability shape."""
+
+    aggregates: dict[tuple[str, str, int], dict[str, int]] = {}
+    for log in logs:
+        model_name = str(log.get("model_name") or "")[:128]
+        if not model_name:
+            continue
+        group = str(log.get("group") or "")[:64]
+        created_at = int(log.get("created_at") or 0)
+        bucket_ts = created_at - (created_at % 3600)
+        key = (model_name, group, bucket_ts)
+        aggregate = aggregates.setdefault(
+            key,
+            {
+                "request_count": 0,
+                "success_count": 0,
+                "total_latency_ms": 0,
+                "output_tokens": 0,
+                "generation_ms": 0,
+            },
+        )
+        # The frozen usage ledger contains consumed requests.  It has no
+        # failed relay samples, so each imported row is a successful sample.
+        aggregate["request_count"] += 1
+        aggregate["success_count"] += 1
+        duration = max(0, int(log.get("use_time") or 0))
+        aggregate["total_latency_ms"] += duration
+        aggregate["generation_ms"] += duration
+        aggregate["output_tokens"] += max(0, int(log.get("completion_tokens") or 0))
+
+    rows: list[dict[str, Any]] = []
+    for row_id, ((model_name, group, bucket_ts), aggregate) in enumerate(
+        sorted(aggregates.items()), start=1
+    ):
+        rows.append(
+            {
+                "id": id_offset + row_id,
+                "model_name": model_name,
+                "group": group,
+                "bucket_ts": bucket_ts,
+                **aggregate,
+                "ttft_sum_ms": 0,
+                "ttft_count": 0,
+            }
+        )
+    return rows
 
 
 def _history_bool(value: Any) -> bool:
@@ -4090,6 +4145,19 @@ def _apply_dc9_history_native_streaming(target: Any, history_bundle: dict[str, A
         attribution_rows,
     )
 
+    perf_rows = build_dc9_perf_rows(
+        source_logs, id_offset=DC9_HISTORY_PERF_ID_OFFSET
+    )
+    write_batches(
+        "perf_metrics",
+        [
+            "id", "model_name", "group", "bucket_ts", "request_count", "success_count",
+            "total_latency_ms", "ttft_sum_ms", "ttft_count", "output_tokens", "generation_ms",
+        ],
+        ["model_name", "group", "bucket_ts"],
+        perf_rows,
+    )
+
     receipt = history_bundle.get("receipt") or {}
     table_receipts = receipt.get("tables") if isinstance(receipt.get("tables"), dict) else {}
     source_sha = hashlib.sha256(json.dumps(table_receipts, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -4115,6 +4183,7 @@ def _apply_dc9_history_native_streaming(target: Any, history_bundle: dict[str, A
         "logs": len(source_logs),
         "quota_data": len(quota_rows),
         "workspace_usage_attributions": len(attribution_rows),
+        "perf_metrics": len(perf_rows),
         "history_import_receipt": 1,
     }
 
@@ -4276,46 +4345,21 @@ def apply_dc9_history(
     ]
     stmts.extend(build_upsert_sql("workspace_usage_attributions", attribution_cols, ["request_id"], history_bundle.get("workspace_usage_attributions", []), target.dialect))
 
-    # Consumed DC9 logs are successful requests by construction.  Seed the
-    # native availability table in the same hourly shape used by live relay
-    # metrics.  This runs only in authoritative mode because additive replay
-    # must not double-count a previously seeded dashboard.
-    perf_rows: list[dict[str, Any]] = []
-    if authoritative_replace:
-        aggregates: dict[tuple[str, str, int], dict[str, int]] = {}
-        for log in logs:
-            model_name = str(log.get("model_name") or "")[:128]
-            if not model_name:
-                continue
-            group = str(log.get("group") or "")[:64]
-            created_at = int(log.get("created_at") or 0)
-            bucket_ts = created_at - (created_at % 3600)
-            key = (model_name, group, bucket_ts)
-            aggregate = aggregates.setdefault(
-                key,
-                {"request_count": 0, "success_count": 0, "total_latency_ms": 0, "output_tokens": 0, "generation_ms": 0},
-            )
-            aggregate["request_count"] += 1
-            aggregate["success_count"] += 1
-            duration = max(0, int(log.get("use_time") or 0))
-            aggregate["total_latency_ms"] += duration
-            aggregate["generation_ms"] += duration
-            aggregate["output_tokens"] += max(0, int(log.get("completion_tokens") or 0))
-        for row_id, ((model_name, group, bucket_ts), aggregate) in enumerate(sorted(aggregates.items()), start=1):
-            perf_rows.append({
-                "id": row_id,
-                "model_name": model_name,
-                "group": group,
-                "bucket_ts": bucket_ts,
-                **aggregate,
-                "ttft_sum_ms": 0,
-                "ttft_count": 0,
-            })
+    # Consumed DC9 logs are successful requests by construction. Seed the
+    # native availability table for every replay mode. Authoritative replace
+    # owns the table and may use the native ID range. Additive replay keeps
+    # live rows and uses the reserved high range with a model/group/bucket
+    # conflict key so repeated runs remain idempotent.
+    perf_rows = build_dc9_perf_rows(
+        logs,
+        id_offset=0 if authoritative_replace else DC9_HISTORY_PERF_ID_OFFSET,
+    )
     perf_cols = [
         "id", "model_name", "group", "bucket_ts", "request_count", "success_count",
         "total_latency_ms", "ttft_sum_ms", "ttft_count", "output_tokens", "generation_ms",
     ]
-    stmts.extend(build_upsert_sql("perf_metrics", perf_cols, ["id"], perf_rows, target.dialect))
+    perf_conflicts = ["id"] if authoritative_replace else ["model_name", "group", "bucket_ts"]
+    stmts.extend(build_upsert_sql("perf_metrics", perf_cols, perf_conflicts, perf_rows, target.dialect))
 
     compat_specs: dict[str, tuple[list[str], list[str]]] = {
         "realyu_usage_billing_dedup": (["id", "request_id", "api_key_id", "request_fingerprint", "created_at", "archived_at"], ["id"]),

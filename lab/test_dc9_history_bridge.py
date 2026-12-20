@@ -130,6 +130,7 @@ class DC9HistoryBridgeTests(unittest.TestCase):
             self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM logs")[0]["c"], 1)
             self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM quota_data")[0]["c"], 1)
             self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM workspace_usage_attributions")[0]["c"], 1)
+            self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM perf_metrics")[0]["c"], 1)
             self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM realyu_usage_billing_dedup")[0]["c"], 1)
             self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM realyu_dc9_history_rows")[0]["c"], 3)
             self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM realyu_dc9_history_rows WHERE source_table = 'ops_job_heartbeats'")[0]["c"], 1)
@@ -168,6 +169,7 @@ class DC9HistoryBridgeTests(unittest.TestCase):
             self.assertEqual([row["id"] for row in rows], [100, etl.DC9_HISTORY_LOG_ID_OFFSET + 100])
             self.assertEqual(rows[0]["other"], "{}")
             self.assertIn('"history_source":"dc9"', rows[1]["other"])
+            self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM perf_metrics")[0]["c"], 1)
 
     def test_load_rejects_core_manifest_count_drift(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

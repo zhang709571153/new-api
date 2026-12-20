@@ -165,9 +165,9 @@ describe('RealYu workspace overview 4-row layout', () => {
     expect(
       screen.getByText('Balance can be used directly for subscriptions')
     ).toBeVisible()
-    expect(
-      await screen.findByTestId('personal-invite-code')
-    ).toHaveTextContent('NFQ3YFCMAG2T')
+    expect(await screen.findByTestId('personal-invite-code')).toHaveTextContent(
+      'NFQ3YFCMAG2T'
+    )
 
     // Row 3 & Row 4: Quick setup, Usage trend, Model availability
     expect(screen.getByTestId('dashboard-setup')).toBeVisible()
@@ -194,7 +194,7 @@ describe('RealYu workspace overview 4-row layout', () => {
       '¥87.5'
     )
     expect(screen.getByTestId('workbench-actual-spending')).toHaveTextContent(
-      '¥8.75'
+      '¥1.25'
     )
     expect(screen.getByTestId('workbench-tokens')).toHaveTextContent('79.89亿')
     expect(screen.queryByText(/美元|\(USD\)/)).not.toBeInTheDocument()
@@ -318,13 +318,9 @@ describe('RealYu workspace overview 4-row layout', () => {
     expect(screen.getByText('Create your API key first.')).toBeVisible()
 
     // Clicking "Create my API key" opens Other tab, then explicit click creates key
-    await user.click(
-      screen.getByRole('button', { name: 'Create my API key' })
-    )
+    await user.click(screen.getByRole('button', { name: 'Create my API key' }))
     expect(post).not.toHaveBeenCalled()
-    await user.click(
-      screen.getByRole('button', { name: 'Create my API key' })
-    )
+    await user.click(screen.getByRole('button', { name: 'Create my API key' }))
     await waitFor(() =>
       expect(screen.getByLabelText('My API key')).toHaveValue('sk-****new')
     )

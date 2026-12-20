@@ -26,7 +26,7 @@ import type { QuotaDataItem } from '@/features/dashboard/types'
 import { formatRealYuTokens } from '@/features/workspace/realyu-format'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatCurrencyFromUSD } from '@/lib/currency'
+import { formatDC9UsageAmount } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -177,7 +177,7 @@ export function WorkspaceUsageTrendCard({
     tokens: number
   }): string => {
     if (metric === 'spending') {
-      return formatCurrencyFromUSD(b.costUsd, { locale, digitsSmall: 4 })
+      return formatDC9UsageAmount(b.costUsd, { locale, digitsSmall: 4 })
     }
     if (metric === 'requests') {
       return formatNumber(b.requests, locale)
@@ -349,10 +349,7 @@ export function WorkspaceUsageTrendCard({
       </div>
 
       {/* Chart area */}
-      <div
-        className='relative min-h-48 flex-1'
-        data-testid='usage-trend-chart'
-      >
+      <div className='relative min-h-48 flex-1' data-testid='usage-trend-chart'>
         {loading ? (
           <Skeleton className='h-48 w-full rounded-xl' />
         ) : (
@@ -538,7 +535,7 @@ export function WorkspaceUsageTrendCard({
                     {formatNumber(b.tokens, locale)}
                   </td>
                   <td className='py-1.5 text-right'>
-                    {formatCurrencyFromUSD(b.costUsd, {
+                    {formatDC9UsageAmount(b.costUsd, {
                       locale,
                       digitsSmall: 4,
                     })}

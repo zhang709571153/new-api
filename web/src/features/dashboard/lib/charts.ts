@@ -24,7 +24,7 @@ import type {
   ProcessedChartData,
   ProcessedUserChartData,
 } from '@/features/dashboard/types'
-import { formatQuotaWithCurrency } from '@/lib/currency'
+import { formatDC9UsageFromQuota, getCurrencyDisplay } from '@/lib/currency'
 import { quotaUnitsToDollars } from '@/lib/format'
 import { formatChartTime, type TimeGranularity } from '@/lib/time'
 
@@ -52,11 +52,19 @@ export function getDashboardChartColors(domainLength: number): string[] {
 }
 
 function renderQuotaCompat(rawQuota: number, digits = 4): string {
-  return formatQuotaWithCurrency(rawQuota, {
+  return formatDC9UsageFromQuota(rawQuota, {
     digitsLarge: digits,
     digitsSmall: 6,
     abbreviate: false,
   })
+}
+
+function quotaUnitsToUsageAmount(units: number): number {
+  const { config } = getCurrencyDisplay()
+  if (config.quotaDisplayType === 'CNY') {
+    return units / config.quotaPerUnit
+  }
+  return quotaUnitsToDollars(units)
 }
 
 /**
@@ -325,7 +333,7 @@ export function processChartData(
     let timeData = sortedModels.map((model) => {
       const stats = timeModelMap.get(time)?.get(model)
       const rawQuota = Number(stats?.quota) || 0
-      const usage = quotaUnitsToDollars(rawQuota)
+      const usage = quotaUnitsToUsageAmount(rawQuota)
       return {
         Time: time,
         Model: model,
@@ -361,7 +369,7 @@ export function processChartData(
     sortedModels.forEach((model) => {
       const stats = modelMap?.get(model)
       const rawQuota = Number(stats?.quota) || 0
-      const usage = quotaUnitsToDollars(rawQuota)
+      const usage = quotaUnitsToUsageAmount(rawQuota)
       timeSum += rawQuota
       const key = topAreaModels.has(model) ? model : otherLabel
       const prev = buckets.get(key) || { rawQuota: 0, usage: 0 }

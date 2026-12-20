@@ -366,15 +366,10 @@ export function WorkspaceOverview() {
                 className='mt-2 text-2xl font-semibold tabular-nums'
                 data-testid='workbench-actual-spending'
               >
-                {overviewPeriod === 'today'
-                  ? formatDC9UsageAmount(displayedSpentCny, {
-                      locale,
-                      digitsSmall: 4,
-                    })
-                  : formatCurrencyFromUSD(displayedSpentCny, {
-                      locale,
-                      digitsSmall: 4,
-                    })}
+                {formatDC9UsageAmount(displayedSpentCny, {
+                  locale,
+                  digitsSmall: 4,
+                })}
               </p>
             )}
           </Card>

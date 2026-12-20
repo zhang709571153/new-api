@@ -21,6 +21,7 @@ import dayjs from '@/lib/dayjs'
 import {
   formatCurrencyFromUSD,
   formatUSD,
+  formatDC9UsageFromQuota,
   formatQuotaWithCurrency,
   getCurrencyDisplay,
   getCurrencyFractionDigits,
@@ -252,7 +253,7 @@ export function formatTimeStr(date: Date): string {
  * Uses 6 decimal places to show very small costs accurately
  */
 export function formatLogQuota(quota: number): string {
-  return formatQuotaWithCurrency(quota, {
+  return formatDC9UsageFromQuota(quota, {
     digitsLarge: 4,
     digitsSmall: 6,
     abbreviate: false,

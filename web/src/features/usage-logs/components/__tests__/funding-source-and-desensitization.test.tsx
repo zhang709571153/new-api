@@ -148,21 +148,21 @@ describe('Usage logs funding_source badges and non-admin desensitization', () =>
       zhLabel: '团队套餐',
       enLabel: 'Team Plan',
       consumed: 10000,
-      expectedCny: '¥0.14',
+      expectedCny: '¥0.02',
     },
     {
       fundingSource: 'personal_subscription',
       zhLabel: '个人套餐',
       enLabel: 'Personal Plan',
       consumed: 5000,
-      expectedCny: '¥0.07',
+      expectedCny: '¥0.01',
     },
     {
       fundingSource: 'personal_wallet',
       zhLabel: '个人钱包',
       enLabel: 'Personal Wallet',
       consumed: undefined,
-      expectedCny: '¥0.07',
+      expectedCny: '¥0.01',
     },
   ] as const)(
     'renders $fundingSource badge in CNY cost display and details dialog',
@@ -283,7 +283,7 @@ describe('Usage logs funding_source badges and non-admin desensitization', () =>
     // Regular user sees tokens, cache, reasoning, service_tier, CNY cost, funding_source, and estimated marker
     for (const surface of [desktop, mobile]) {
       expect(within(surface).getByText('团队套餐')).toBeVisible()
-      expect(within(surface).getByText('¥0.07')).toBeVisible()
+      expect(within(surface).getByText('¥0.01')).toBeVisible()
       expect(within(surface).getByText('priority')).toBeVisible()
       expect(within(surface).getByText(/推理\s*250/)).toBeVisible()
       expect(within(surface).getByText('估算用量')).toBeVisible()
