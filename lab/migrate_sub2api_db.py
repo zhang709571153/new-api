@@ -39,6 +39,14 @@ if str(LAB_DIR) not in sys.path:
 import sync_sub2api_upstreams as s2a_upstreams  # noqa: E402
 import realyu_migration_delta as migration_delta  # noqa: E402
 
+
+# History-only replays run against a live New API database that already has
+# post-cutover log rows.  Keep the frozen source IDs deterministic while
+# preventing collisions with that live sequence.  The offset is deliberately
+# well above the native request range and is reused on every replay so the
+# operation remains idempotent.
+DC9_HISTORY_LOG_ID_OFFSET = 1_000_000_000
+
 QUOTA_PER_UNIT = 500_000
 QUOTA_DECIMAL = Decimal(QUOTA_PER_UNIT)
 DEFAULT_USD_TO_CNY = "7"
@@ -3948,13 +3956,185 @@ def _dc9_perf_metrics_ddl(dialect: str) -> str:
     raise ValueError(f"Unsupported perf metrics target dialect {dialect}")
 
 
+def _apply_dc9_history_native_streaming(target: Any, history_bundle: dict[str, Any]) -> dict[str, int]:
+    """Replay additive native history without materializing one giant SQL script.
+
+    The full authoritative migration intentionally builds one transaction so it
+    can reconcile every compatibility surface together.  A history-only replay
+    runs against a live database and only needs the native dashboard rows.  It
+    therefore writes bounded batches while preserving the same deterministic
+    IDs and upsert semantics.
+    """
+
+    for table in ("logs", "quota_data", "workspace_usage_attributions"):
+        if target.dialect == "sqlite":
+            exists = target.query_json(f"SELECT name FROM sqlite_master WHERE type='table' AND name='{table}'")
+        elif target.dialect == "postgres":
+            exists = target.query_json(
+                f"SELECT table_name AS name FROM information_schema.tables WHERE table_schema='public' AND table_name='{table}'"
+            )
+        else:
+            exists = target.query_json(
+                f"SELECT table_name AS name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='{table}'"
+            )
+        if not exists:
+            raise RuntimeError(f"target is missing native history table {table}")
+
+    pending = _dc9_history_ddl(target.dialect) + _dc9_source_archive_ddl(target.dialect) + [_dc9_perf_metrics_ddl(target.dialect)]
+    if target.dialect == "sqlite":
+        native_columns = {row.get("name") for row in target.query_json("PRAGMA table_info(\"logs\")")}
+    elif target.dialect == "postgres":
+        native_columns = {
+            row.get("column_name")
+            for row in target.query_json(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='logs'"
+            )
+        }
+    else:
+        native_columns = {
+            row.get("column_name")
+            for row in target.query_json(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='logs'"
+            )
+        }
+    missing_log_columns = {
+        "workspace_user_id": "INTEGER NOT NULL DEFAULT 0",
+        "workspace_username": "VARCHAR(64) NOT NULL DEFAULT ''",
+        "workspace_display_name": "VARCHAR(100) NOT NULL DEFAULT ''",
+        "funding_user_id": "INTEGER NOT NULL DEFAULT 0",
+        "funding_team_id": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for column, ddl_type in missing_log_columns.items():
+        if column not in native_columns:
+            pending.append(
+                f"ALTER TABLE {_quote_ident('logs', target.dialect)} ADD COLUMN {_quote_ident(column, target.dialect)} {ddl_type};"
+            )
+    pending.append(
+        f"DELETE FROM {_quote_ident('quota_data', target.dialect)} WHERE {_quote_ident('node_name', target.dialect)} = {_sql_literal('dc9-history', target.dialect)};"
+    )
+    target.execute_script(pending)
+
+    source_logs = history_bundle.get("logs", [])
+    log_ids = [int(row.get("id") or 0) for row in source_logs]
+    if any(source_id <= 0 for source_id in log_ids):
+        raise ValueError("DC9 history log rows require a positive source id")
+    if log_ids:
+        lo = min(log_ids) + DC9_HISTORY_LOG_ID_OFFSET
+        hi = max(log_ids) + DC9_HISTORY_LOG_ID_OFFSET
+        if target.dialect == "sqlite":
+            existing_logs = target.query_json(f"SELECT id, other FROM logs WHERE id >= {lo} AND id <= {hi}")
+        elif target.dialect == "postgres":
+            existing_logs = target.query_json(f'SELECT id, other FROM "logs" WHERE id >= {lo} AND id <= {hi}')
+        else:
+            existing_logs = target.query_json(f"SELECT id, other FROM `logs` WHERE id >= {lo} AND id <= {hi}")
+        unsafe_conflicts = [
+            int(row.get("id") or 0)
+            for row in existing_logs
+            if '"history_source":"dc9"' not in str(row.get("other") or "")
+        ]
+        if unsafe_conflicts:
+            sample = ", ".join(str(value) for value in unsafe_conflicts[:10])
+            raise RuntimeError(
+                "refusing DC9 history replay because target logs already use remapped IDs "
+                f"without a DC9 history marker: {sample}"
+            )
+
+    def write_batches(
+        table: str,
+        columns: list[str],
+        conflicts: list[str],
+        rows: list[dict[str, Any]],
+        *,
+        transform: Any | None = None,
+    ) -> None:
+        batch_size = 5000
+        for start in range(0, len(rows), batch_size):
+            chunk = []
+            for row in rows[start : start + batch_size]:
+                item = dict(row)
+                if transform is not None:
+                    item = transform(item)
+                chunk.append(item)
+            target.execute_script(build_upsert_sql(table, columns, conflicts, chunk, target.dialect))
+
+    log_cols = [
+        "id", "user_id", "workspace_user_id", "workspace_username", "workspace_display_name", "funding_user_id", "funding_team_id",
+        "created_at", "type", "content", "username", "token_name", "model_name", "quota",
+        "prompt_tokens", "completion_tokens", "use_time", "is_stream", "channel_id", "channel_name", "token_id",
+        "group", "ip", "request_id", "upstream_request_id", "other",
+    ]
+
+    def remap_log(row: dict[str, Any]) -> dict[str, Any]:
+        row["id"] = int(row["id"]) + DC9_HISTORY_LOG_ID_OFFSET
+        return row
+
+    write_batches("logs", log_cols, ["id"], source_logs, transform=remap_log)
+    quota_rows = history_bundle.get("quota_data", [])
+    write_batches(
+        "quota_data",
+        [
+            "id", "user_id", "username", "model_name", "created_at", "use_group", "token_id", "channel_id",
+            "node_name", "token_used", "count", "quota", "cache_read_tokens", "cache_creation_tokens",
+        ],
+        ["id"],
+        quota_rows,
+    )
+    attribution_rows = history_bundle.get("workspace_usage_attributions", [])
+    write_batches(
+        "workspace_usage_attributions",
+        [
+            "request_id", "token_id", "actor_user_id", "funding_user_id", "funding_team_id", "funding_group",
+            "funding_source", "quota", "created_at",
+        ],
+        ["request_id"],
+        attribution_rows,
+    )
+
+    receipt = history_bundle.get("receipt") or {}
+    table_receipts = receipt.get("tables") if isinstance(receipt.get("tables"), dict) else {}
+    source_sha = hashlib.sha256(json.dumps(table_receipts, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    manifest_sha = hashlib.sha256(json.dumps(receipt.get("manifest", {}), sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    created = [int(row.get("created_at") or 0) for row in source_logs]
+    receipt_row = {
+        "source_sha256": source_sha,
+        "installation_id": "dc9-history-stream",
+        "manifest_sha256": manifest_sha,
+        "imported_usage_rows": len(source_logs),
+        "imported_attribution_rows": len(attribution_rows),
+        "imported_dedup_rows": 0,
+        "imported_funding_rows": 0,
+        "imported_legacy_rows": 0,
+        "source_started_at": min(created) if created else 0,
+        "source_ended_at": max(created) if created else 0,
+        "created_at": int(dt.datetime.now(dt.timezone.utc).timestamp()),
+    }
+    target.execute_script(
+        build_upsert_sql("realyu_usage_history_imports", list(receipt_row), ["source_sha256"], [receipt_row], target.dialect)
+    )
+    return {
+        "logs": len(source_logs),
+        "quota_data": len(quota_rows),
+        "workspace_usage_attributions": len(attribution_rows),
+        "history_import_receipt": 1,
+    }
+
+
 def apply_dc9_history(
     target: Any,
     history_bundle: dict[str, Any],
     *,
     authoritative_replace: bool = False,
+    remap_log_ids: bool = False,
 ) -> dict[str, int]:
-    """Apply the transformed DC9 historical bundle atomically and idempotently."""
+    """Apply the transformed DC9 historical bundle idempotently.
+
+    Authoritative replacement remains one transaction. Additive history-only
+    replay uses bounded transactions so a live target cannot be exhausted by a
+    single generated SQL script.
+    """
+
+    if remap_log_ids and not authoritative_replace:
+        return _apply_dc9_history_native_streaming(target, history_bundle)
 
     for table in ("logs", "quota_data", "workspace_usage_attributions"):
         if target.dialect == "sqlite":
@@ -4047,7 +4227,13 @@ def apply_dc9_history(
     for column, ddl_type in missing_log_columns.items():
         if column not in native_columns:
             stmts.append(f"ALTER TABLE {_quote_ident('logs', target.dialect)} ADD COLUMN {_quote_ident(column, target.dialect)} {ddl_type};")
-    logs = history_bundle.get("logs", [])
+    logs = [dict(row) for row in history_bundle.get("logs", [])]
+    if remap_log_ids and not authoritative_replace:
+        for row in logs:
+            source_id = int(row.get("id") or 0)
+            if source_id <= 0:
+                raise ValueError("DC9 history log rows require a positive source id")
+            row["id"] = source_id + DC9_HISTORY_LOG_ID_OFFSET
     if logs and not authoritative_replace:
         log_ids = [int(row.get("id") or 0) for row in logs]
         lo, hi = min(log_ids), max(log_ids)
@@ -4078,7 +4264,7 @@ def apply_dc9_history(
         "prompt_tokens", "completion_tokens", "use_time", "is_stream", "channel_id", "channel_name", "token_id",
         "group", "ip", "request_id", "upstream_request_id", "other",
     ]
-    stmts.extend(build_upsert_sql("logs", log_cols, ["id"], history_bundle.get("logs", []), target.dialect))
+    stmts.extend(build_upsert_sql("logs", log_cols, ["id"], logs, target.dialect))
     quota_cols = [
         "id", "user_id", "username", "model_name", "created_at", "use_group", "token_id", "channel_id",
         "node_name", "token_used", "count", "quota", "cache_read_tokens", "cache_creation_tokens",
@@ -4750,12 +4936,27 @@ def main(argv: list[str] | None = None) -> int:
             "with the frozen DC9 snapshot before applying it"
         ),
     )
+    parser.add_argument(
+        "--history-only",
+        action="store_true",
+        help=(
+            "Replay only the frozen DC9 history bundle into an existing target. "
+            "Preserves current users, keys, balances and post-cutover logs. "
+            "Requires --dc9-history-dir and cannot be combined with --authoritative-replace."
+        ),
+    )
     parser.add_argument("--dry-run", action="store_true", help="Transform in memory without writing to target DB")
     parser.add_argument("--verify", action="store_true", help="Run reconciliation verification against target DB")
     parser.add_argument("--verify-only", action="store_true", help="Only run reconciliation without applying writes")
     parser.add_argument("--report-json", type=pathlib.Path, help="Optional path to write redacted JSON report")
 
     args = parser.parse_args(argv)
+    if args.history_only and not args.dc9_history_dir:
+        parser.error("--history-only requires --dc9-history-dir")
+    if args.history_only and args.authoritative_replace:
+        parser.error("--history-only cannot be combined with --authoritative-replace")
+    if args.history_only and (args.verify or args.verify_only):
+        parser.error("--history-only does not support full snapshot reconciliation; verify the history receipt separately")
     snapshot = json.loads(args.snapshot_json.read_text(encoding="utf-8"))
 
     bundle = transform_sub2api_to_newapi(
@@ -4874,16 +5075,18 @@ def main(argv: list[str] | None = None) -> int:
     applied_counts: dict[str, int] | None = None
     history_counts: dict[str, int] | None = None
     if not args.verify_only:
-        applied_counts = apply_transformed_data(
-            target,
-            bundle,
-            authoritative_replace=args.authoritative_replace,
-        )
+        if not args.history_only:
+            applied_counts = apply_transformed_data(
+                target,
+                bundle,
+                authoritative_replace=args.authoritative_replace,
+            )
         if dc9_history_bundle is not None:
             history_counts = apply_dc9_history(
                 target,
                 dc9_history_bundle,
                 authoritative_replace=args.authoritative_replace,
+                remap_log_ids=args.history_only,
             )
 
     reconciliation: dict[str, Any] | None = None
