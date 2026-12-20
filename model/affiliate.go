@@ -355,16 +355,33 @@ func ListAffiliateInvitees(inviterID int) ([]*AffiliateInviteeSummary, error) {
 	if inviterID <= 0 {
 		return []*AffiliateInviteeSummary{}, nil
 	}
+	var ledgers []AffiliateLedger
+	if err := DB.Where("user_id = ? AND action = ?", inviterID, AffiliateLedgerActionAccrue).
+		Order("id ASC").Find(&ledgers).Error; err != nil {
+		return nil, err
+	}
+	historicalInviteeIDs := make([]int, 0, len(ledgers))
+	seenInviteeIDs := make(map[int]struct{}, len(ledgers))
+	for _, row := range ledgers {
+		if row.SourceUserID <= 0 {
+			continue
+		}
+		if _, seen := seenInviteeIDs[row.SourceUserID]; seen {
+			continue
+		}
+		seenInviteeIDs[row.SourceUserID] = struct{}{}
+		historicalInviteeIDs = append(historicalInviteeIDs, row.SourceUserID)
+	}
 	var users []User
-	if err := DB.Select("id, username, email, created_at").Where("inviter_id = ?", inviterID).Order("created_at DESC, id DESC").Find(&users).Error; err != nil {
+	query := DB.Select("id, username, email, created_at").Where("inviter_id = ?", inviterID)
+	if len(historicalInviteeIDs) > 0 {
+		query = query.Or("id IN ?", historicalInviteeIDs)
+	}
+	if err := query.Order("created_at DESC, id DESC").Find(&users).Error; err != nil {
 		return nil, err
 	}
 	if len(users) == 0 {
 		return []*AffiliateInviteeSummary{}, nil
-	}
-	var ledgers []AffiliateLedger
-	if err := DB.Where("user_id = ? AND action = ?", inviterID, AffiliateLedgerActionAccrue).Order("id ASC").Find(&ledgers).Error; err != nil {
-		return nil, err
 	}
 	type aggregate struct {
 		count       int

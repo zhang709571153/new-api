@@ -33,6 +33,7 @@ import {
   PlugZap,
   Radio,
   ServerCog,
+  Share2,
   Settings,
   ShieldCheck,
   Tag,
@@ -222,6 +223,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             url: '/wallet',
             activeUrls: ['/purchase', '/orders'],
             icon: CreditCard,
+          },
+          {
+            title: t('Referral Program'),
+            url: '/affiliate',
+            icon: Share2,
           },
           {
             title: t('Model Price Card'),

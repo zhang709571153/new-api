@@ -27,12 +27,12 @@ import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getUserQuotaDates } from '@/features/dashboard/api'
+import { ModelAvailabilityBoard } from '@/features/monitor'
 import { getSelfSubscriptionFull } from '@/features/subscriptions/api'
 import { normalizePlanFundingScope } from '@/features/subscriptions/lib'
 import type { UserSubscriptionRecord } from '@/features/subscriptions/types'
 import { getAffiliateCode } from '@/features/wallet/api'
 import { getWorkspace } from '@/features/workspace/api'
-import { ModelAvailabilityBoard } from '@/features/monitor'
 import { WorkspaceQuickSetupCard } from '@/features/workspace/quick-setup-card'
 import {
   formatRealYuTokens,
@@ -42,10 +42,7 @@ import {
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { toIntlLocale } from '@/i18n/languages'
-import {
-  formatCurrencyFromUSD,
-  formatDC9UsageAmount,
-} from '@/lib/currency'
+import { formatCurrencyFromUSD, formatDC9UsageAmount } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -190,7 +187,10 @@ export function WorkspaceOverview() {
   const weeklyPersonalAvailableUsd = useMemo(() => {
     let sumQuota = 0
     for (const { subscription: sub } of activePersonalSubscriptions) {
-      const totalRem = Math.max(0, (sub.amount_total || 0) - (sub.amount_used || 0))
+      const totalRem = Math.max(
+        0,
+        (sub.amount_total || 0) - (sub.amount_used || 0)
+      )
       const weeklyRem = sub.weekly_amount
         ? Math.max(0, sub.weekly_amount - (sub.weekly_used ?? 0))
         : totalRem
@@ -457,11 +457,16 @@ export function WorkspaceOverview() {
                 const weeklyTotal = Math.max(0, Number(sub.weekly_amount || 0))
                 const weeklyUsed = Math.max(0, Number(sub.weekly_used || 0))
                 const weeklyRem =
-                  weeklyTotal > 0 ? Math.max(0, weeklyTotal - weeklyUsed) : totalRem
+                  weeklyTotal > 0
+                    ? Math.max(0, weeklyTotal - weeklyUsed)
+                    : totalRem
                 const resetAt = sub.weekly_reset_at || sub.next_reset_time || 0
 
                 return (
-                  <article key={sub.id} className='space-y-3 py-2 first:pt-0 last:pb-0'>
+                  <article
+                    key={sub.id}
+                    className='space-y-3 py-2 first:pt-0 last:pb-0'
+                  >
                     <div className='flex flex-wrap items-center justify-between gap-2'>
                       <h3 className='text-sm font-medium'>
                         {rawPlan?.title || `${t('Personal plan')} #${sub.id}`}
@@ -552,8 +557,7 @@ export function WorkspaceOverview() {
               {t('Personal invitation code')}
             </h2>
             <Link
-              to='/wallet'
-              search={{ affiliate: true }}
+              to='/affiliate'
               className='text-xs font-medium text-sky-700 hover:underline dark:text-sky-400'
             >
               {t('View records')}

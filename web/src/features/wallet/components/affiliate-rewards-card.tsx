@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Link } from '@tanstack/react-router'
 import { History, Share2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -33,7 +34,6 @@ interface AffiliateRewardsCardProps {
   user: UserWalletData | null
   affiliateLink: string
   onTransfer: () => void
-  onViewRecords?: () => void
   onViewLedger?: () => void
   loading?: boolean
 }
@@ -42,7 +42,6 @@ export function AffiliateRewardsCard({
   user,
   affiliateLink,
   onTransfer,
-  onViewRecords,
   onViewLedger,
   loading,
 }: AffiliateRewardsCardProps) {
@@ -78,15 +77,12 @@ export function AffiliateRewardsCard({
               <h3 className='truncate text-sm font-semibold'>
                 {t('Referral Program')}
               </h3>
-              {onViewRecords && (
-                <button
-                  type='button'
-                  onClick={onViewRecords}
-                  className='text-sky-700 text-xs font-medium hover:underline dark:text-sky-400'
-                >
-                  {t('View records')}
-                </button>
-              )}
+              <Link
+                to='/affiliate'
+                className='text-xs font-medium text-sky-700 hover:underline dark:text-sky-400'
+              >
+                {t('View records')}
+              </Link>
             </div>
             <p className='text-muted-foreground line-clamp-1 text-xs'>
               {t(

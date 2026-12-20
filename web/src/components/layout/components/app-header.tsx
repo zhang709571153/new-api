@@ -133,6 +133,7 @@ function resolveConsolePageTitle(
   ) {
     return t('Top Up')
   }
+  if (cleanPath === '/affiliate') return t('Referral Program')
   if (cleanPath === '/pricing' || cleanPath.startsWith('/pricing/')) {
     return t('Model Price Card')
   }
@@ -216,7 +217,7 @@ export function AppHeader(props: AppHeaderProps) {
     <Header className={props.className}>
       <div className='flex min-w-0 flex-1 items-center gap-2'>
         <div
-          className='min-w-0 max-w-32 shrink-0 md:hidden'
+          className='max-w-32 min-w-0 shrink-0 md:hidden'
           data-slot='app-header-mobile-brand'
         >
           <SystemBrand variant='inline' />

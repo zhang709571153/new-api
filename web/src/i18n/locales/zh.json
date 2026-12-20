@@ -1799,7 +1799,7 @@
     "Copy callback URL": "复制回调 URL",
     "Copy Channel": "复制渠道",
     "Copy CLI install command": "复制 CLI 安装命令",
-    "Copy code": "复制代码",
+    "Copy code": "复制邀请码",
     "Copy code example": "复制代码示例",
     "Copy command": "复制命令",
     "Copy configuration": "复制配置",
@@ -8592,7 +8592,6 @@
     "Rebate rate": "返现比例",
     "Total invitee paid": "邀请用户累计充值",
     "Total rebate": "累计返现",
-    "Copy code": "复制邀请码",
     "Joined": "加入时间",
     "Total paid": "累计充值",
     "Last payment": "最近充值",
@@ -8604,6 +8603,9 @@
     "Frozen": "冻结中",
     "Credited": "已入账",
     "No recharge rebates yet": "暂时没有充值返现记录",
-    "rebated": "已返现"
+    "rebated": "已返现",
+    "Back to Wallet": "返回钱包",
+    "View who joined with your invitation code, when they paid, and how much rebate each payment generated.": "查看谁通过邀请码加入、何时充值以及每笔充值返现多少。",
+    "Pending recharge": "待充值"
   }
 }

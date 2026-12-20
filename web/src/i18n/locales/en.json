@@ -8592,7 +8592,6 @@
     "Rebate rate": "Rebate rate",
     "Total invitee paid": "Total invitee paid",
     "Total rebate": "Total rebate",
-    "Copy code": "Copy code",
     "Joined": "Joined",
     "Total paid": "Total paid",
     "Last payment": "Last payment",
@@ -8604,6 +8603,9 @@
     "Frozen": "Frozen",
     "Credited": "Credited",
     "No recharge rebates yet": "No recharge rebates yet",
-    "rebated": "rebated"
+    "rebated": "rebated",
+    "Back to Wallet": "Back to Wallet",
+    "View who joined with your invitation code, when they paid, and how much rebate each payment generated.": "View who joined with your invitation code, when they paid, and how much rebate each payment generated.",
+    "Pending recharge": "Pending recharge"
   }
 }

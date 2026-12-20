@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import { Wallet } from '@/features/wallet'
@@ -40,10 +40,12 @@ export const Route = createFileRoute('/_authenticated/wallet/')({
 function RouteComponent() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: '/wallet/' })
+  if (search.affiliate) {
+    return <Navigate to='/affiliate' replace />
+  }
   return (
     <Wallet
       initialShowHistory={search.show_history}
-      initialAffiliateOpen={search.affiliate}
       initialTab={search.tab}
       initialScope={search.scope}
       payStatus={search.pay}

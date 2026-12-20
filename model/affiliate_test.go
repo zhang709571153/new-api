@@ -199,6 +199,14 @@ func TestListAffiliateInviteesIncludesPendingUsersAndAggregatesRebates(t *testin
 		PaymentCurrency: "CNY",
 		CreatedAt:       200,
 	}).Error)
+	replacementInviter := &User{
+		Id:       9104,
+		Username: "affiliate-reassigned-owner",
+		AffCode:  "affiliate-reassigned-owner-code",
+		Status:   common.UserStatusEnabled,
+	}
+	require.NoError(t, DB.Create(replacementInviter).Error)
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", invitee.Id).Update("inviter_id", replacementInviter.Id).Error)
 
 	rows, err := ListAffiliateInvitees(inviter.Id)
 	require.NoError(t, err)
