@@ -53,13 +53,7 @@ import type {
 import { CreemProductsSection } from './creem-products-section'
 import type { BillingOrderTab } from './dialogs/billing-history-dialog'
 
-const DEFAULT_QUICK_AMOUNTS: PresetAmount[] = [
-  { value: 50 },
-  { value: 100 },
-  { value: 200 },
-  { value: 500 },
-  { value: 1000 },
-]
+const DEFAULT_QUICK_AMOUNT_VALUES = [50, 100, 200, 500, 1000] as const
 
 function isWechatMethod(method?: { type?: string; name?: string } | null) {
   if (!method) return false
@@ -174,10 +168,19 @@ export function RechargeFormCard({
   const minTopup = getMinTopupAmount(topupInfo)
   const redemptionEnabled = topupInfo?.enable_redemption !== false
 
-  const displayPresets = useMemo(
-    () => (presetAmounts.length > 0 ? presetAmounts : DEFAULT_QUICK_AMOUNTS),
-    [presetAmounts]
-  )
+  const displayPresets = useMemo(() => {
+    const serverDiscounts = new Map(
+      presetAmounts.map((preset) => [preset.value, preset.discount])
+    )
+
+    // Keep customer-facing quick amounts stable while accepting the backend's
+    // legacy amount_options for payment calculation and discounts.
+    return DEFAULT_QUICK_AMOUNT_VALUES.map((value) => ({
+      value,
+      discount:
+        serverDiscounts.get(value) ?? topupInfo?.discount?.[value] ?? 1.0,
+    }))
+  }, [presetAmounts, topupInfo?.discount])
 
   let defaultMethodKey = ''
   if (standardMethods[0]) {
@@ -188,8 +191,8 @@ export function RechargeFormCard({
   const activeMethodKey = chosenMethodKey || defaultMethodKey
 
   const activeStandardMethod = activeMethodKey.startsWith('std:')
-    ? standardMethods.find((m) => `std:${m.type}` === activeMethodKey) ??
-      standardMethods[0]
+    ? (standardMethods.find((m) => `std:${m.type}` === activeMethodKey) ??
+      standardMethods[0])
     : undefined
   const activeWaffoIndex = activeMethodKey.startsWith('waffo:')
     ? Number.parseInt(activeMethodKey.slice('waffo:'.length), 10)
@@ -320,304 +323,296 @@ export function RechargeFormCard({
           {hasAnyTopup && hasConfigurableTopup && (
             <>
               {/* Quick Amounts (50, 100, 200, 500, 1000) */}
-                  <div className='space-y-2'>
-                    <Label className='text-muted-foreground text-xs font-medium'>
-                      {t('Quick amount')}
-                    </Label>
-                    <div className='grid grid-cols-2 gap-2.5 sm:grid-cols-5 sm:gap-3'>
-                      {displayPresets.slice(0, 5).map((preset) => {
-                        const discount =
-                          preset.discount ||
-                          topupInfo?.discount?.[preset.value] ||
-                          1.0
-                        const {
-                          displayValue,
-                          actualPrice,
-                          savedAmount,
-                          hasDiscount,
-                        } = calculatePresetPricing(
-                          preset.value,
-                          priceRatio,
-                          discount,
-                          usdExchangeRate
-                        )
-                        const showPresetSubtitle =
-                          hasDiscount || priceRatio !== 1
-                        const isSelected =
-                          selectedPreset === preset.value ||
-                          (selectedPreset === null &&
-                            topupAmount === preset.value)
+              <div className='space-y-2'>
+                <Label className='text-muted-foreground text-xs font-medium'>
+                  {t('Quick amount')}
+                </Label>
+                <div className='grid grid-cols-2 gap-2.5 sm:grid-cols-5 sm:gap-3'>
+                  {displayPresets.slice(0, 5).map((preset) => {
+                    const discount =
+                      preset.discount ||
+                      topupInfo?.discount?.[preset.value] ||
+                      1.0
+                    const {
+                      displayValue,
+                      actualPrice,
+                      savedAmount,
+                      hasDiscount,
+                    } = calculatePresetPricing(
+                      preset.value,
+                      priceRatio,
+                      discount,
+                      usdExchangeRate
+                    )
+                    const showPresetSubtitle = hasDiscount || priceRatio !== 1
+                    const isSelected =
+                      selectedPreset === preset.value ||
+                      (selectedPreset === null && topupAmount === preset.value)
 
-                        return (
-                          <button
-                            key={preset.value}
-                            type='button'
-                            aria-pressed={isSelected}
-                            onClick={() => onSelectPreset(preset)}
-                            className={cn(
-                              'relative flex min-h-12 flex-col justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none',
-                              showPresetSubtitle
-                                ? 'items-start text-left'
-                                : 'items-center text-center',
-                              isSelected
-                                ? 'border-sky-500 bg-sky-50/50 text-[#0077b6] dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-300'
-                                : 'border-border bg-background text-foreground hover:border-sky-300'
-                            )}
-                          >
-                            <div
-                              className={cn(
-                                'flex w-full items-center gap-1.5',
-                                showPresetSubtitle
-                                  ? 'justify-between'
-                                  : 'justify-center'
-                              )}
-                            >
-                              <div>{formatNumber(displayValue)}</div>
-                              {hasDiscount && (
-                                <div className='rounded bg-emerald-50 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'>
-                                  {getDiscountLabel(discount, t)}
-                                </div>
-                              )}
-                            </div>
-                            {showPresetSubtitle && (
-                              <div className='text-muted-foreground mt-1 w-full text-xs font-normal'>
-                                {hasDiscount && savedAmount > 0 ? (
-                                  <Trans
-                                    t={t}
-                                    i18nKey='Pay {{amount}} <savings>• Save {{saved}}</savings>'
-                                    values={{
-                                      amount: formatCurrency(actualPrice),
-                                      saved: formatCurrency(savedAmount),
-                                    }}
-                                    components={{
-                                      savings: (
-                                        <span className='text-emerald-600' />
-                                      ),
-                                    }}
-                                  />
-                                ) : (
-                                  t('Pay {{amount}}', {
-                                    amount: formatCurrency(actualPrice),
-                                  })
-                                )}
-                              </div>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Custom Amount + Payment Method 2-column row */}
-                  <div className='grid grid-cols-1 items-end gap-4 sm:grid-cols-2 sm:gap-6'>
-                    <div className='space-y-2'>
-                      <Label
-                        htmlFor='topup-amount'
-                        className='text-muted-foreground text-xs font-medium'
+                    return (
+                      <button
+                        key={preset.value}
+                        type='button'
+                        aria-pressed={isSelected}
+                        onClick={() => onSelectPreset(preset)}
+                        className={cn(
+                          'relative flex min-h-12 flex-col justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none',
+                          showPresetSubtitle
+                            ? 'items-start text-left'
+                            : 'items-center text-center',
+                          isSelected
+                            ? 'border-sky-500 bg-sky-50/50 text-[#0077b6] dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-300'
+                            : 'border-border bg-background text-foreground hover:border-sky-300'
+                        )}
                       >
-                        {t('Custom Amount')}
-                      </Label>
-                      <div className='relative'>
-                        <span className='text-muted-foreground pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-sm font-medium'>
-                          {currencySymbol}
-                        </span>
-                        <Input
-                          id='topup-amount'
-                          type='number'
-                          value={localAmount}
-                          onChange={(e) => handleAmountChange(e.target.value)}
-                          min={minTopup}
-                          placeholder={t('Minimum {{amount}}', {
-                            amount: minTopup,
-                          })}
-                          className='h-11 rounded-full pr-4 pl-8 text-sm font-medium tabular-nums'
-                        />
-                      </div>
-                    </div>
-
-                    <div className='space-y-2'>
-                      <Label className='text-muted-foreground text-xs font-medium'>
-                        {t('Payment Method')}
-                      </Label>
-                      {hasStandardPaymentMethods || hasWaffoPaymentMethods ? (
-                        <div className='grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(140px,1fr))]'>
-                          {standardMethods.map((method) => {
-                            const methodMin = Math.max(
-                              method.min_topup || 0,
-                              minTopup
-                            )
-                            const disabled = methodMin > topupAmount
-                            const disabledReason = disabled
-                              ? t('Minimum topup amount: {{amount}}', {
-                                  amount: methodMin,
-                                })
-                              : undefined
-                            const key = `std:${method.type}`
-                            const selected = activeMethodKey === key
-                            const wechat = isWechatMethod(method)
-                            let pillToneClass =
-                              'border-border bg-background text-foreground hover:border-sky-300'
-                            if (selected) {
-                              pillToneClass = wechat
-                                ? 'border-[#22b14c] bg-emerald-50/40 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/35 dark:text-emerald-200'
-                                : 'border-sky-500 bg-sky-50/50 text-[#0077b6] dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-200'
-                            }
-
-                            const pill = (
-                              <button
-                                key={method.type}
-                                type='button'
-                                aria-pressed={selected}
-                                disabled={disabled || Boolean(paymentLoading)}
-                                title={disabledReason}
-                                onClick={() => setChosenMethodKey(key)}
-                                className={cn(
-                                  'inline-flex h-11 w-full min-w-0 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                                  pillToneClass
-                                )}
-                              >
-                                {paymentLoading === method.type ? (
-                                  <Loader2 className='size-4 animate-spin' />
-                                ) : (
-                                  getPaymentIcon(
-                                    method.type,
-                                    'size-4',
-                                    method.icon,
-                                    method.name
-                                  )
-                                )}
-                                <span className='truncate'>{method.name}</span>
-                              </button>
-                            )
-
-                            return disabled ? (
-                              <TooltipProvider key={method.type}>
-                                <Tooltip>
-                                  <TooltipTrigger render={pill} />
-                                  <TooltipContent>
-                                    {disabledReason}
-                                  </TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
-                            ) : (
-                              pill
-                            )
-                          })}
-
-                          {hasWaffoPaymentMethods &&
-                            waffoMethods.map((method, index) => {
-                              const loadingKey = `waffo-${index}`
-                              const waffoMin = Math.max(
-                                waffoMinTopup || 0,
-                                minTopup
-                              )
-                              const belowMin = waffoMin > topupAmount
-                              const key = `waffo:${index}`
-                              const selected = activeMethodKey === key
-                              const methodUniqueKey = `${method.payMethodType ?? 'waffo'}-${method.payMethodName ?? method.name}`
-                              let waffoIcon = getPaymentIcon('waffo', 'size-4')
-                              if (paymentLoading === loadingKey) {
-                                waffoIcon = (
-                                  <Loader2 className='size-4 animate-spin' />
-                                )
-                              } else if (method.icon) {
-                                waffoIcon = (
-                                  <img
-                                    src={method.icon}
-                                    alt={method.name}
-                                    className='size-4 object-contain'
-                                  />
-                                )
-                              }
-                              return (
-                                <button
-                                  key={methodUniqueKey}
-                                  type='button'
-                                  aria-pressed={selected}
-                                  disabled={belowMin || Boolean(paymentLoading)}
-                                  onClick={() => setChosenMethodKey(key)}
-                                  className={cn(
-                                    'inline-flex h-11 w-full min-w-0 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                                    selected
-                                      ? 'border-sky-500 bg-sky-50/50 text-[#0077b6] dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-200'
-                                      : 'border-border bg-background text-foreground hover:border-sky-300'
-                                  )}
-                                >
-                                  {waffoIcon}
-                                  <span className='truncate'>
-                                    {method.name}
-                                  </span>
-                                </button>
-                              )
-                            })}
-                        </div>
-                      ) : (
-                        <Alert>
-                          <AlertDescription className='text-xs'>
-                            {t(
-                              'No payment methods available. Please contact administrator.'
-                            )}
-                          </AlertDescription>
-                        </Alert>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Bottom Summary + Green Confirm Payment Button matching Screenshot 7 */}
-                  <div className='border-border/80 flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-center sm:justify-between'>
-                    <div className='flex min-w-0 flex-1 flex-wrap items-center gap-6'>
-                      <div>
-                        <div className='text-muted-foreground text-xs'>
-                          {t('Payment amount')}
-                        </div>
-                        <div className='mt-0.5 text-base font-bold tabular-nums'>
-                          {calculating ? (
-                            <Skeleton className='h-5 w-16' />
-                          ) : (
-                            formatCurrency(displayPayAmount)
+                        <div
+                          className={cn(
+                            'flex w-full items-center gap-1.5',
+                            showPresetSubtitle
+                              ? 'justify-between'
+                              : 'justify-center'
+                          )}
+                        >
+                          <div>{formatNumber(displayValue)}</div>
+                          {hasDiscount && (
+                            <div className='rounded bg-emerald-50 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'>
+                              {getDiscountLabel(discount, t)}
+                            </div>
                           )}
                         </div>
-                      </div>
-                      <div>
-                        <div className='text-muted-foreground text-xs'>
-                          {t('Credited balance')}
-                        </div>
-                        <div className='mt-0.5 text-base font-bold tabular-nums'>
-                          {formatCurrency(displayCreditedAmount)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className='flex flex-wrap items-center gap-3 sm:justify-end'>
-                      {redemptionEnabled && (
-                        <button
-                          type='button'
-                          onClick={() => setShowRedeemDrawer((prev) => !prev)}
-                          className='text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors'
-                        >
-                          <Gift className='size-3.5' />
-                          <span>{t('Redeem code')}</span>
-                        </button>
-                      )}
-                      <button
-                        type='button'
-                        disabled={!canConfirmPay}
-                        onClick={handleConfirmSubmit}
-                        data-testid='wallet-confirm-pay'
-                        className='inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#22b14c] px-8 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1d9a41] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-44'
-                      >
-                        {paymentLoading ? (
-                          <Loader2 className='size-4 animate-spin' />
-                        ) : null}
-                        <span>
-                          {t('Confirm payment')}{' '}
-                          {topupAmount > 0
-                            ? formatCurrency(displayPayAmount)
-                            : ''}
-                        </span>
+                        {showPresetSubtitle && (
+                          <div className='text-muted-foreground mt-1 w-full text-xs font-normal'>
+                            {hasDiscount && savedAmount > 0 ? (
+                              <Trans
+                                t={t}
+                                i18nKey='Pay {{amount}} <savings>• Save {{saved}}</savings>'
+                                values={{
+                                  amount: formatCurrency(actualPrice),
+                                  saved: formatCurrency(savedAmount),
+                                }}
+                                components={{
+                                  savings: (
+                                    <span className='text-emerald-600' />
+                                  ),
+                                }}
+                              />
+                            ) : (
+                              t('Pay {{amount}}', {
+                                amount: formatCurrency(actualPrice),
+                              })
+                            )}
+                          </div>
+                        )}
                       </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Amount + Payment Method 2-column row */}
+              <div className='grid grid-cols-1 items-end gap-4 sm:grid-cols-2 sm:gap-6'>
+                <div className='space-y-2'>
+                  <Label
+                    htmlFor='topup-amount'
+                    className='text-muted-foreground text-xs font-medium'
+                  >
+                    {t('Custom Amount')}
+                  </Label>
+                  <div className='relative'>
+                    <span className='text-muted-foreground pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-sm font-medium'>
+                      {currencySymbol}
+                    </span>
+                    <Input
+                      id='topup-amount'
+                      type='number'
+                      value={localAmount}
+                      onChange={(e) => handleAmountChange(e.target.value)}
+                      min={minTopup}
+                      placeholder={t('Minimum {{amount}}', {
+                        amount: minTopup,
+                      })}
+                      className='h-11 rounded-full pr-4 pl-8 text-sm font-medium tabular-nums'
+                    />
+                  </div>
+                </div>
+
+                <div className='space-y-2'>
+                  <Label className='text-muted-foreground text-xs font-medium'>
+                    {t('Payment Method')}
+                  </Label>
+                  {hasStandardPaymentMethods || hasWaffoPaymentMethods ? (
+                    <div className='grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(140px,1fr))]'>
+                      {standardMethods.map((method) => {
+                        const methodMin = Math.max(
+                          method.min_topup || 0,
+                          minTopup
+                        )
+                        const disabled = methodMin > topupAmount
+                        const disabledReason = disabled
+                          ? t('Minimum topup amount: {{amount}}', {
+                              amount: methodMin,
+                            })
+                          : undefined
+                        const key = `std:${method.type}`
+                        const selected = activeMethodKey === key
+                        const wechat = isWechatMethod(method)
+                        let pillToneClass =
+                          'border-border bg-background text-foreground hover:border-sky-300'
+                        if (selected) {
+                          pillToneClass = wechat
+                            ? 'border-[#22b14c] bg-emerald-50/40 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/35 dark:text-emerald-200'
+                            : 'border-sky-500 bg-sky-50/50 text-[#0077b6] dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-200'
+                        }
+
+                        const pill = (
+                          <button
+                            key={method.type}
+                            type='button'
+                            aria-pressed={selected}
+                            disabled={disabled || Boolean(paymentLoading)}
+                            title={disabledReason}
+                            onClick={() => setChosenMethodKey(key)}
+                            className={cn(
+                              'inline-flex h-11 w-full min-w-0 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                              pillToneClass
+                            )}
+                          >
+                            {paymentLoading === method.type ? (
+                              <Loader2 className='size-4 animate-spin' />
+                            ) : (
+                              getPaymentIcon(
+                                method.type,
+                                'size-4',
+                                method.icon,
+                                method.name
+                              )
+                            )}
+                            <span className='truncate'>{method.name}</span>
+                          </button>
+                        )
+
+                        return disabled ? (
+                          <TooltipProvider key={method.type}>
+                            <Tooltip>
+                              <TooltipTrigger render={pill} />
+                              <TooltipContent>{disabledReason}</TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        ) : (
+                          pill
+                        )
+                      })}
+
+                      {hasWaffoPaymentMethods &&
+                        waffoMethods.map((method, index) => {
+                          const loadingKey = `waffo-${index}`
+                          const waffoMin = Math.max(
+                            waffoMinTopup || 0,
+                            minTopup
+                          )
+                          const belowMin = waffoMin > topupAmount
+                          const key = `waffo:${index}`
+                          const selected = activeMethodKey === key
+                          const methodUniqueKey = `${method.payMethodType ?? 'waffo'}-${method.payMethodName ?? method.name}`
+                          let waffoIcon = getPaymentIcon('waffo', 'size-4')
+                          if (paymentLoading === loadingKey) {
+                            waffoIcon = (
+                              <Loader2 className='size-4 animate-spin' />
+                            )
+                          } else if (method.icon) {
+                            waffoIcon = (
+                              <img
+                                src={method.icon}
+                                alt={method.name}
+                                className='size-4 object-contain'
+                              />
+                            )
+                          }
+                          return (
+                            <button
+                              key={methodUniqueKey}
+                              type='button'
+                              aria-pressed={selected}
+                              disabled={belowMin || Boolean(paymentLoading)}
+                              onClick={() => setChosenMethodKey(key)}
+                              className={cn(
+                                'inline-flex h-11 w-full min-w-0 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                selected
+                                  ? 'border-sky-500 bg-sky-50/50 text-[#0077b6] dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-200'
+                                  : 'border-border bg-background text-foreground hover:border-sky-300'
+                              )}
+                            >
+                              {waffoIcon}
+                              <span className='truncate'>{method.name}</span>
+                            </button>
+                          )
+                        })}
+                    </div>
+                  ) : (
+                    <Alert>
+                      <AlertDescription className='text-xs'>
+                        {t(
+                          'No payment methods available. Please contact administrator.'
+                        )}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+              </div>
+
+              {/* Bottom Summary + Green Confirm Payment Button matching Screenshot 7 */}
+              <div className='border-border/80 flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-center sm:justify-between'>
+                <div className='flex min-w-0 flex-1 flex-wrap items-center gap-6'>
+                  <div>
+                    <div className='text-muted-foreground text-xs'>
+                      {t('Payment amount')}
+                    </div>
+                    <div className='mt-0.5 text-base font-bold tabular-nums'>
+                      {calculating ? (
+                        <Skeleton className='h-5 w-16' />
+                      ) : (
+                        formatCurrency(displayPayAmount)
+                      )}
                     </div>
                   </div>
+                  <div>
+                    <div className='text-muted-foreground text-xs'>
+                      {t('Credited balance')}
+                    </div>
+                    <div className='mt-0.5 text-base font-bold tabular-nums'>
+                      {formatCurrency(displayCreditedAmount)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className='flex flex-wrap items-center gap-3 sm:justify-end'>
+                  {redemptionEnabled && (
+                    <button
+                      type='button'
+                      onClick={() => setShowRedeemDrawer((prev) => !prev)}
+                      className='text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors'
+                    >
+                      <Gift className='size-3.5' />
+                      <span>{t('Redeem code')}</span>
+                    </button>
+                  )}
+                  <button
+                    type='button'
+                    disabled={!canConfirmPay}
+                    onClick={handleConfirmSubmit}
+                    data-testid='wallet-confirm-pay'
+                    className='inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#22b14c] px-8 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1d9a41] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-44'
+                  >
+                    {paymentLoading ? (
+                      <Loader2 className='size-4 animate-spin' />
+                    ) : null}
+                    <span>
+                      {t('Confirm payment')}{' '}
+                      {topupAmount > 0 ? formatCurrency(displayPayAmount) : ''}
+                    </span>
+                  </button>
+                </div>
+              </div>
             </>
           )}
 
