@@ -51,7 +51,10 @@ func GetTeamOverview(start, end int64) (*TeamOverview, error) {
 		LastRequestAt int64
 	}
 	if err := LOG_DB.Model(&Log{}).
-		Select("user_id, SUM(quota) AS quota, COUNT(*) AS requests, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens, MAX(created_at) AS last_request_at").
+		// user_id remains the funding owner for billing. The workspace actor is
+		// the member whose row should receive usage in team views. Historical
+		// rows without the compatibility field fall back to the funding owner.
+		Select("COALESCE(NULLIF(workspace_user_id, 0), user_id) AS user_id, SUM(quota) AS quota, COUNT(*) AS requests, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens, MAX(created_at) AS last_request_at").
 		Where("type = ? AND created_at >= ? AND created_at < ?", LogTypeConsume, start, end).
 		Group("user_id").Scan(&usage).Error; err != nil {
 		return nil, err

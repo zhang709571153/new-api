@@ -45,6 +45,7 @@ func TestMain(m *testing.M) {
 		&UserSession{},
 		&AuthFlow{},
 		&ExternalIdentityClaim{},
+		&LegacyLoginAlias{},
 		&Token{},
 		&WorkspacePersonalKey{},
 		&PasskeyCredential{},
@@ -77,6 +78,7 @@ func truncateTables(t *testing.T) {
 		DB.Exec("DELETE FROM tasks")
 		DB.Exec("DELETE FROM auth_flows")
 		DB.Exec("DELETE FROM external_identity_claims")
+		DB.Exec("DELETE FROM legacy_login_aliases")
 		DB.Exec("DELETE FROM user_sessions")
 		DB.Exec("DELETE FROM passkey_credentials")
 		DB.Exec("DELETE FROM two_fa_backup_codes")
@@ -210,6 +212,42 @@ func TestGetTaskForProtocolObservationScopesOwnerAndPlatform(t *testing.T) {
 	cancel()
 	_, _, err = GetTaskForProtocolObservation(cancelled, 7, "plugin-a", task.TaskID)
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestTaskWorkspaceScopeSeparatesMembersAndKeepsOwnerLegacyAccess(t *testing.T) {
+	truncateTables(t)
+	legacy := &Task{TaskID: "task_legacy", UserId: 7, Platform: "plugin-a", Status: TaskStatusSuccess}
+	ownerTask := &Task{TaskID: "task_owner", UserId: 7, WorkspaceUserId: 7, Platform: "plugin-a", Status: TaskStatusSuccess}
+	memberTask := &Task{TaskID: "task_member", UserId: 7, WorkspaceUserId: 8, Platform: "plugin-a", Status: TaskStatusSuccess}
+	siblingTask := &Task{TaskID: "task_sibling", UserId: 7, WorkspaceUserId: 9, Platform: "plugin-a", Status: TaskStatusSuccess}
+	for _, task := range []*Task{legacy, ownerTask, memberTask, siblingTask} {
+		insertTask(t, task)
+	}
+
+	for _, task := range []*Task{legacy, ownerTask} {
+		got, exists, err := GetByTaskScope(7, 7, task.TaskID)
+		require.NoError(t, err)
+		require.True(t, exists)
+		assert.Equal(t, task.ID, got.ID)
+	}
+	got, exists, err := GetByTaskScope(7, 7, memberTask.TaskID)
+	require.NoError(t, err)
+	assert.False(t, exists)
+	assert.Nil(t, got)
+
+	got, exists, err = GetByTaskScope(7, 8, memberTask.TaskID)
+	require.NoError(t, err)
+	require.True(t, exists)
+	assert.Equal(t, memberTask.ID, got.ID)
+	got, exists, err = GetByTaskScope(7, 8, siblingTask.TaskID)
+	require.NoError(t, err)
+	assert.False(t, exists)
+	assert.Nil(t, got)
+
+	got, exists, err = GetByTaskScope(7, 0, memberTask.TaskID)
+	require.NoError(t, err)
+	assert.False(t, exists)
+	assert.Nil(t, got)
 }
 
 // ---------------------------------------------------------------------------

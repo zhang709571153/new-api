@@ -88,12 +88,18 @@ export function SignUpForm({
     isActive,
     sendCode,
   } = useEmailVerification(consumeTurnstileToken)
+  const queryAffiliateCode =
+    typeof window === 'undefined'
+      ? ''
+      : new URLSearchParams(window.location.search).get('aff')?.trim() || ''
 
   const form = useForm<z.infer<typeof registerFormSchema>>({
     resolver: zodResolver(registerFormSchema),
     defaultValues: {
       username: '',
       email: '',
+      displayName: '',
+      affCode: queryAffiliateCode || getAffiliateCode() || '',
       password: '',
       confirmPassword: '',
     },
@@ -104,7 +110,7 @@ export function SignUpForm({
     name: 'confirmPassword',
   })
 
-  const emailValue = form.watch('email')
+  const emailValue = useWatch({ control: form.control, name: 'email' })
   const registrationEnabled =
     status?.register_enabled ?? status?.data?.register_enabled ?? true
   const passwordRegisterEnabled =
@@ -137,19 +143,12 @@ export function SignUpForm({
   }, [status])
 
   useEffect(() => {
-    if (requiresLegalConsent) {
-      setAgreedToLegal(false)
-    } else {
-      setAgreedToLegal(true)
+    if (queryAffiliateCode) {
+      saveAffiliateCode(queryAffiliateCode)
     }
-  }, [requiresLegalConsent])
+  }, [queryAffiliateCode])
 
-  useEffect(() => {
-    const aff = new URLSearchParams(window.location.search).get('aff')?.trim()
-    if (aff) {
-      saveAffiliateCode(aff)
-    }
-  }, [])
+  const legalConsentChecked = requiresLegalConsent ? agreedToLegal : true
 
   async function onSubmit(data: z.infer<typeof registerFormSchema>) {
     if (
@@ -160,17 +159,14 @@ export function SignUpForm({
     ) {
       return
     }
-    if (requiresLegalConsent && !agreedToLegal) {
+    if (requiresLegalConsent && !legalConsentChecked) {
       toast.error(legalConsentErrorMessage)
       return
     }
 
-    // Validate email verification if required
+    // Email is always collected. Verification remains an optional legacy path
+    // controlled by the server setting and only applies when a code is sent.
     if (emailVerificationRequired) {
-      if (!data.email) {
-        toast.error(t('Please enter your email'))
-        return
-      }
       if (!verificationCode) {
         toast.error(t('Please enter the verification code'))
         return
@@ -185,9 +181,10 @@ export function SignUpForm({
       const res = await register({
         username: data.username,
         password: data.password,
-        email: data.email || undefined,
+        email: data.email,
+        display_name: data.displayName?.trim() || undefined,
         verification_code: verificationCode || undefined,
-        aff_code: getAffiliateCode(),
+        aff_code: data.affCode?.trim() || getAffiliateCode() || undefined,
         turnstile: turnstileToken,
       })
 
@@ -207,7 +204,7 @@ export function SignUpForm({
   }
 
   const handleOpenWeChatDialog = () => {
-    if (requiresLegalConsent && !agreedToLegal) {
+    if (requiresLegalConsent && !legalConsentChecked) {
       toast.error(legalConsentErrorMessage)
       return
     }
@@ -335,55 +332,87 @@ export function SignUpForm({
           )}
         />
 
-        {/* Email Verification Section */}
-        {emailVerificationRequired && (
-          <>
-            {/* Email Field */}
-            <FormField
-              control={form.control}
-              name='email'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>
-                    {t('Email (required for verification)')}
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder={t('name@example.com')}
-                      type='email'
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Verification Code Field */}
-            <div className='flex items-end gap-2'>
-              <div className='flex-1'>
+        {/* Sub2API-compatible registration fields */}
+        <FormField
+          control={form.control}
+          name='email'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Email')}</FormLabel>
+              <FormControl>
                 <Input
-                  placeholder={t('Verification code')}
-                  value={verificationCode}
-                  onChange={(e) => setVerificationCode(e.target.value)}
+                  placeholder={t('name@example.com')}
+                  type='email'
+                  autoComplete='email'
+                  {...field}
                 />
-              </div>
-              <Button
-                variant='outline'
-                type='button'
-                disabled={
-                  isLoading ||
-                  isSendingCode ||
-                  isActive ||
-                  !emailValue ||
-                  !turnstileReady
-                }
-                onClick={() => void sendCode(emailValue || '')}
-              >
-                {verificationCodeAction}
-              </Button>
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name='displayName'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Nickname (optional)')}</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder={t('Leave blank to use your username')}
+                  autoComplete='nickname'
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name='affCode'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Invitation code (optional)')}</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder={t('Enter an invitation code')}
+                  autoComplete='off'
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Optional legacy email verification */}
+        {emailVerificationRequired && (
+          <div className='flex items-end gap-2'>
+            <div className='flex-1'>
+              <Input
+                placeholder={t('Verification code')}
+                value={verificationCode}
+                onChange={(e) => setVerificationCode(e.target.value)}
+              />
             </div>
-          </>
+            <Button
+              variant='outline'
+              type='button'
+              disabled={
+                isLoading ||
+                isSendingCode ||
+                isActive ||
+                !emailValue ||
+                !turnstileReady
+              }
+              onClick={() => void sendCode(emailValue || '')}
+            >
+              {verificationCodeAction}
+            </Button>
+          </div>
         )}
 
         {/* Turnstile */}
@@ -416,7 +445,7 @@ export function SignUpForm({
         {passwordFields}
         <LegalConsent
           status={status}
-          checked={agreedToLegal}
+          checked={legalConsentChecked}
           onCheckedChange={setAgreedToLegal}
           className='mt-1'
         />
@@ -429,7 +458,7 @@ export function SignUpForm({
             disabled={
               isLoading ||
               isSendingCode ||
-              (requiresLegalConsent && !agreedToLegal) ||
+              (requiresLegalConsent && !legalConsentChecked) ||
               !turnstileReady
             }
           >
@@ -441,7 +470,7 @@ export function SignUpForm({
         {oauthRegisterEnabled && (
           <OAuthProviders
             status={status}
-            disabled={isLoading || (requiresLegalConsent && !agreedToLegal)}
+            disabled={isLoading || (requiresLegalConsent && !legalConsentChecked)}
             onWeChatLogin={hasWeChatLogin ? handleOpenWeChatDialog : undefined}
             isWeChatLoading={isWeChatSubmitting}
             className='pt-2'
@@ -477,7 +506,7 @@ export function SignUpForm({
                 disabled={
                   isWeChatSubmitting ||
                   !wechatCode.trim() ||
-                  (requiresLegalConsent && !agreedToLegal)
+                  (requiresLegalConsent && !legalConsentChecked)
                 }
                 className='gap-2'
               >

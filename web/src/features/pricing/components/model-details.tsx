@@ -38,6 +38,10 @@ import { StaticDataTable } from '@/components/data-table'
 import { sideDrawerContentClassName } from '@/components/drawer-layout'
 import { GroupBadge } from '@/components/group-badge'
 import { PublicLayout } from '@/components/layout'
+import {
+  hasModelBrandIcon,
+  ModelBrandIcon,
+} from '@/components/realyu-brand-icons'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -613,14 +617,19 @@ function ModelBackendDetailsSection(props: { model: PricingModel }) {
 function ModelHeader(props: { model: PricingModel }) {
   const { t } = useTranslation()
   const model = props.model
-  const modelIconKey = model.icon || model.vendor_icon
+  const modelIconKey =
+    model.icon ||
+    model.vendor_icon ||
+    (!hasModelBrandIcon(model.model_name, model.vendor_name)
+      ? model.billing_plugin_variants?.find((variant) => variant.icon)?.icon
+      : undefined)
   const modelIcon = modelIconKey ? getLobeIcon(modelIconKey, 20) : null
   const description = model.description || model.vendor_description || null
 
   return (
     <header className='pb-4'>
       <div className='flex items-center gap-2.5'>
-        {modelIcon}
+        {modelIcon || <ModelBrandIcon model={model.model_name} size={20} />}
         <h1 className='font-mono text-xl font-bold tracking-tight sm:text-2xl'>
           {model.model_name}
         </h1>

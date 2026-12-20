@@ -54,13 +54,20 @@ function securityProofConfig(proofToken?: string): AxiosRequestConfig {
 export async function getUsers(
   params: GetUsersParams = {}
 ): Promise<GetUsersResponse> {
-  const { p = 1, page_size = 10, sort_by, sort_order } = params
+  const {
+    p = 1,
+    page_size = 10,
+    sort_by,
+    sort_order,
+    registration_site,
+  } = params
   const res = await api.get('/api/user/', {
     params: {
       p,
       page_size,
       sort_by,
       sort_order,
+      registration_site,
     },
   })
   return res.data
@@ -81,6 +88,7 @@ export async function searchUsers(
     page_size = 10,
     sort_by,
     sort_order,
+    registration_site = '',
   } = params
   const queryParams = new URLSearchParams()
   queryParams.set('keyword', keyword)
@@ -91,6 +99,7 @@ export async function searchUsers(
   queryParams.set('page_size', String(page_size))
   if (sort_by) queryParams.set('sort_by', sort_by)
   if (sort_order) queryParams.set('sort_order', sort_order)
+  if (registration_site) queryParams.set('registration_site', registration_site)
   const res = await api.get(`/api/user/search?${queryParams.toString()}`)
   return res.data
 }

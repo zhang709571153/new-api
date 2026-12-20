@@ -47,10 +47,10 @@ type FilterState = {
 }
 
 function normalizeViewMode(value: unknown): ViewMode {
-  if (value === VIEW_MODES.CARD) {
-    return VIEW_MODES.CARD
+  if (value === VIEW_MODES.TABLE) {
+    return VIEW_MODES.TABLE
   }
-  return VIEW_MODES.TABLE
+  return VIEW_MODES.CARD
 }
 
 export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
@@ -133,7 +133,7 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
   )
   const setViewMode = useCallback(
     (v: ViewMode) =>
-      updateFilters({ view: v === VIEW_MODES.TABLE ? undefined : v }),
+      updateFilters({ view: v === VIEW_MODES.CARD ? undefined : v }),
     [updateFilters]
   )
   const setShowRechargePrice = useCallback(

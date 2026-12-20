@@ -20,7 +20,7 @@ import dayjs from '@/lib/dayjs'
 
 import {
   formatCurrencyFromUSD,
-  formatUSD,
+  formatDC9UsageFromQuota,
   formatQuotaWithCurrency,
   getCurrencyDisplay,
   getCurrencyFractionDigits,
@@ -123,6 +123,12 @@ export function parseQuotaFromDollars(amount: number): number {
 export function quotaUnitsToDollars(units: number): number {
   const { config, meta } = getCurrencyDisplay()
   return quotaUnitsToDisplayAmount(units, config.quotaPerUnit, meta)
+}
+
+/** Convert usage-ledger quota units to the DC9 customer charge in CNY. */
+export function quotaUnitsToDC9CNY(units: number): number {
+  const { config } = getCurrencyDisplay()
+  return units / config.quotaPerUnit
 }
 
 function quotaUnitsToDisplayAmount(
@@ -252,16 +258,16 @@ export function formatTimeStr(date: Date): string {
  * Uses 6 decimal places to show very small costs accurately
  */
 export function formatLogQuota(quota: number): string {
-  return formatQuotaWithCurrency(quota, {
+  return formatDC9UsageFromQuota(quota, {
     digitsLarge: 4,
     digitsSmall: 6,
     abbreviate: false,
   })
 }
 
-/** Keep the usage detail ledger in its original USD accounting units. */
+/** Format usage-ledger quota in the configured billing currency. */
 export function formatLogQuotaUSD(quota: number): string {
-  return formatUSD(quota / getCurrencyDisplay().config.quotaPerUnit, {
+  return formatDC9UsageFromQuota(quota, {
     digitsLarge: 4,
     digitsSmall: 6,
     abbreviate: false,

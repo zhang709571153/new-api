@@ -4,6 +4,7 @@ import http.cookiejar
 import json
 import os
 import pathlib
+import re
 import secrets
 import subprocess
 import sys
@@ -16,6 +17,38 @@ SETTINGS = PRIVATE / 'credentials.json'
 BACKEND_PORT = int(os.environ.get('REALYU_BACKEND_PORT', '18300'))
 BRIDGE_PORT = int(os.environ.get('REALYU_BRIDGE_PORT', '18301'))
 BASE = 'http://127.0.0.1:' + str(BACKEND_PORT)
+
+LEGACY_IMAGE_BRIDGE_ENV = 'REALYU_ENABLE_LEGACY_IMAGE_BRIDGE'
+
+
+def legacy_image_bridge_enabled():
+    """Return whether the isolated legacy image bridge was explicitly enabled.
+
+    Native New API task-plugin image handling is the default. The old local
+    bridge remains available for rollback experiments only when the operator
+    opts in with REALYU_ENABLE_LEGACY_IMAGE_BRIDGE=1.
+    """
+    return os.environ.get(LEGACY_IMAGE_BRIDGE_ENV, '').strip() == '1'
+
+
+def render_tunnel_config(config_text, service_port):
+    """Point the first named-tunnel ingress at the selected local service."""
+    pattern = r'(service:\s*http://127\.0\.0\.1:)\d+'
+    rendered, count = re.subn(pattern, rf'\g<1>{int(service_port)}', config_text, count=1)
+    if count != 1:
+        raise ValueError('cloudflared config has no localhost ingress service')
+    return rendered
+
+
+def tunnel_config_path(legacy_bridge=False):
+    """Return the native config or a private legacy-port copy."""
+    source = ROOT / 'lab' / 'cloudflared.yml'
+    if not legacy_bridge:
+        return source
+    PRIVATE.mkdir(exist_ok=True)
+    target = PRIVATE / 'cloudflared-legacy-image-bridge.yml'
+    target.write_text(render_tunnel_config(source.read_text(encoding='utf-8'), BRIDGE_PORT), encoding='utf-8')
+    return target
 
 def read_settings():
     return json.loads(SETTINGS.read_text(encoding='utf-8'))
@@ -164,13 +197,18 @@ def start(tunnel=False):
             time.sleep(.3)
     else:
         raise RuntimeError('New API did not start; inspect .lab/newapi.log')
-    pids['bridge'] = spawn('bridge', [sys.executable, str(ROOT / 'lab/image_bridge.py')], env)
+    legacy_bridge = legacy_image_bridge_enabled()
+    if legacy_bridge:
+        pids['legacy-image-bridge'] = spawn(
+            'legacy-image-bridge', [sys.executable, str(ROOT / 'lab/image_bridge.py')], env
+        )
     if cfg.get('channel_id') and os.environ.get('REALYU_DISABLE_AUTH_SYNC') != '1':
         pids['auth-sync'] = spawn('auth-sync', [sys.executable, str(ROOT / 'lab/manage.py'), 'watch-auth'], env)
     if tunnel:
+        tunnel_config = tunnel_config_path(legacy_bridge)
         pids['tunnel'] = spawn('tunnel', [r'C:\srv\tools\bin\cloudflared.exe', 'tunnel', '--config',
-            str(ROOT / 'lab/cloudflared.yml'), 'run'], env)
-    print(json.dumps({'running': pids}))
+            str(tunnel_config), 'run'], env)
+    print(json.dumps({'running': pids, 'legacy_image_bridge': legacy_bridge}))
 
 def main():
     parser = argparse.ArgumentParser()

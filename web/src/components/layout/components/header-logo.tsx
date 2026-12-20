@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { RealYuWordmark } from '@/components/realyu-brand-icons'
 import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 import { isRealYuWordmarkSource } from '@/lib/realyu-brand'
+import { getSiteBrand, SITE_BRANDS } from '@/lib/site-brand'
 import { cn } from '@/lib/utils'
 
 interface HeaderLogoProps {
@@ -30,8 +31,16 @@ interface HeaderLogoProps {
 }
 
 export function HeaderLogo(props: HeaderLogoProps) {
-  const resolvedSrc = props.src || DEFAULT_LOGO
-  const resolvedAlt = props.alt || DEFAULT_SYSTEM_NAME
+  // The public settings endpoint is shared by the mirror sites and can return
+  // the default RealYu logo while it is loading. The host mapping is the
+  // authoritative source for the visible brand on a mapped mirror domain.
+  const brand = getSiteBrand()
+  const host =
+    typeof window === 'undefined' ? '' : window.location.hostname.toLowerCase()
+  const mappedBrand = SITE_BRANDS[host]
+  const resolvedSrc = mappedBrand?.logo || props.src || DEFAULT_LOGO
+  const resolvedAlt = props.alt || mappedBrand?.name || brand.name || DEFAULT_SYSTEM_NAME
+  const isMonochrome = brand.shortName === 'IPLK'
 
   if (isRealYuWordmarkSource(resolvedSrc)) {
     return (
@@ -51,6 +60,7 @@ export function HeaderLogo(props: HeaderLogoProps) {
       height={40}
       className={cn(
         'block h-10 w-45 max-w-full object-contain',
+        isMonochrome && 'site-logo-monochrome',
         props.className
       )}
     />

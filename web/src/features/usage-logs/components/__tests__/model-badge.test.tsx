@@ -119,6 +119,7 @@ const providers = [
       'wanx2.1-t2v',
       'wan-2.1',
       'wan_2.1',
+      'happywan',
       'Wan-AI/Wan2.2-T2V-A14B',
       'alibaba/wan-2.6',
     ],
@@ -245,6 +246,7 @@ const providers = [
     category: 'Midjourney',
     models: ['midjourney', 'mj_imagine', 'mj-blend', 'swap_face'],
   },
+  { category: 'PixVerse', models: ['pixverse-v7'] },
   { category: 'Kling', models: ['kling-v2'] },
   { category: 'Vidu', models: ['vidu-q2'] },
   { category: 'Suno', models: ['suno-v4'] },
@@ -316,6 +318,14 @@ it('shows the OpenAI icon in the mobile model button', () => {
 it('makes the Wan icon available to model icon selectors', () => {
   expect(getLobeIconNames()).toContain('Wan')
 })
+
+it.each(['yue2', 'realyu-asr', 'tele-speech-asr'])(
+  'uses the media fallback icon for audio model %s', (model) => {
+    const { container } = render(<ModelBadge modelName={model} />)
+    expect(screen.getByLabelText('Model')).toBeVisible()
+    expect(container.querySelector('svg')).not.toBeNull()
+  }
+)
 
 it('opens the mismatch evidence with the keyboard and shows all three models', async () => {
   const user = userEvent.setup()

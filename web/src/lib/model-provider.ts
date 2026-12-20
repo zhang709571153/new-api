@@ -125,7 +125,12 @@ const MODEL_PROVIDER_RULES: readonly ModelProviderRule[] = [
     keywords: ['qwen', 'qwq-', 'qvq-', 'tongyi', 'gte-'],
     pattern: /(?:^|[/.:])(?:text-embedding-v\d+|gui-plus|z-image)(?:$|[-_.:])/,
   },
-  { name: 'Wan', icon: 'Wan', pattern: /(?:^|[/.:])wan(?:x?\d|[-_])/ },
+  {
+    name: 'Wan',
+    icon: 'Wan',
+    keywords: ['happywan'],
+    pattern: /(?:^|[/.:])wan(?:x?\d|[-_])/,
+  },
   { name: 'Moonshot', icon: 'Moonshot.Color', keywords: ['moonshot', 'kimi-'] },
   {
     name: 'MiniMax',
@@ -232,6 +237,7 @@ const MODEL_PROVIDER_RULES: readonly ModelProviderRule[] = [
     icon: 'Midjourney',
     keywords: ['midjourney', 'mj_', 'mj-', 'swap_face'],
   },
+  { name: 'PixVerse', icon: 'PixVerse.Color', keywords: ['pixverse'] },
   { name: 'Kling', icon: 'Kling.Color', keywords: ['kling'] },
   { name: 'Vidu', icon: 'Vidu.Color', keywords: ['vidu'] },
   { name: 'Suno', icon: 'Suno', keywords: ['suno'] },

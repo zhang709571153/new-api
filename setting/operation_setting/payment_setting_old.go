@@ -37,8 +37,24 @@ var PayMethods = []map[string]string{
 }
 
 func UpdatePayMethodsByJsonString(jsonString string) error {
-	PayMethods = make([]map[string]string, 0)
-	return common.Unmarshal([]byte(jsonString), &PayMethods)
+	// Historical Sub2API/New API rows used both string and numeric scalar
+	// values for fields such as min_topup. Decode through an untyped JSON
+	// representation so a migrated payment method cannot poison the periodic
+	// option sync merely because one scalar was stored as a number.
+	var raw []map[string]any
+	if err := common.Unmarshal([]byte(jsonString), &raw); err != nil {
+		return err
+	}
+	methods := make([]map[string]string, 0, len(raw))
+	for _, item := range raw {
+		method := make(map[string]string, len(item))
+		for key, value := range item {
+			method[key] = common.Interface2String(value)
+		}
+		methods = append(methods, method)
+	}
+	PayMethods = methods
+	return nil
 }
 
 func PayMethods2JsonString() string {

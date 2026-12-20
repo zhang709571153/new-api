@@ -7,14 +7,20 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 )
 
-func isPaymentComplianceConfirmed() bool {
-	return operation_setting.IsPaymentComplianceConfirmed()
+// paymentBlockReason is deliberately a stable, non-sensitive machine value.
+// It is returned to the wallet so the UI can distinguish an intentionally
+// disabled site from a site that still needs administrator configuration.
+func paymentBlockReason() string {
+	if !isEpayWebhookConfigured() {
+		return "gateway_credentials_missing"
+	}
+	if len(operation_setting.PayMethods) == 0 {
+		return "payment_methods_missing"
+	}
+	return ""
 }
 
 func isStripeTopUpEnabled() bool {
-	if !isPaymentComplianceConfirmed() {
-		return false
-	}
 	return strings.TrimSpace(setting.StripeApiSecret) != "" &&
 		strings.TrimSpace(setting.StripeWebhookSecret) != "" &&
 		strings.TrimSpace(setting.StripePriceId) != ""
@@ -29,9 +35,6 @@ func isStripeWebhookEnabled() bool {
 }
 
 func isCreemTopUpEnabled() bool {
-	if !isPaymentComplianceConfirmed() {
-		return false
-	}
 	products := strings.TrimSpace(setting.CreemProducts)
 	return strings.TrimSpace(setting.CreemApiKey) != "" &&
 		products != "" &&
@@ -47,9 +50,6 @@ func isCreemWebhookEnabled() bool {
 }
 
 func isWaffoTopUpEnabled() bool {
-	if !isPaymentComplianceConfirmed() {
-		return false
-	}
 	if !setting.WaffoEnabled {
 		return false
 	}
@@ -74,9 +74,6 @@ func isWaffoWebhookEnabled() bool {
 }
 
 func isWaffoPancakeTopUpEnabled() bool {
-	if !isPaymentComplianceConfirmed() {
-		return false
-	}
 	// Presence-of-credentials = enabled. Webhook public keys ship inside
 	// the SDK; mode (test/prod) is read from each event.
 	return strings.TrimSpace(setting.WaffoPancakeMerchantID) != "" &&
@@ -93,9 +90,6 @@ func isWaffoPancakeWebhookEnabled() bool {
 }
 
 func isEpayTopUpEnabled() bool {
-	if !isPaymentComplianceConfirmed() {
-		return false
-	}
 	return isEpayWebhookConfigured() && len(operation_setting.PayMethods) > 0
 }
 
@@ -104,6 +98,11 @@ func isEpayWebhookConfigured() bool {
 		return false
 	}
 	if paymentSetting := operation_setting.GetPaymentSetting(); paymentSetting.EpaySignType == operation_setting.EpaySignTypeRSA {
+		// ZPay's order API authenticates with the MD5 merchant key. Do not
+		// advertise a ZPay checkout while the incompatible RSA mode is selected.
+		if isZPayCompatibilityMode() {
+			return false
+		}
 		return strings.TrimSpace(paymentSetting.EpayMerchantPrivateKey) != "" &&
 			strings.TrimSpace(paymentSetting.EpayPlatformPublicKey) != ""
 	}

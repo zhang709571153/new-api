@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
+import json
 import pathlib
 import sqlite3
 import tempfile
@@ -27,6 +30,8 @@ def _create_newapi_sqlite_schema(db_path: pathlib.Path) -> None:
                 username TEXT UNIQUE,
                 password TEXT NOT NULL,
                 display_name TEXT,
+                pricing_site TEXT DEFAULT 'main',
+                registration_site TEXT,
                 role INTEGER DEFAULT 1,
                 status INTEGER DEFAULT 1,
                 email TEXT,
@@ -37,13 +42,27 @@ def _create_newapi_sqlite_schema(db_path: pathlib.Path) -> None:
                 telegram_id TEXT,
                 linux_do_id TEXT,
                 quota INTEGER DEFAULT 0,
+                frozen_balance INTEGER DEFAULT 0,
                 used_quota INTEGER DEFAULT 0,
                 request_count INTEGER DEFAULT 0,
                 "group" TEXT DEFAULT 'default',
+                signup_source TEXT DEFAULT 'email',
+                concurrency INTEGER NOT NULL DEFAULT 5,
+                last_active_at INTEGER DEFAULT 0,
+                restrict_public_groups INTEGER DEFAULT 0,
+                allowed_groups TEXT,
+                balance_notify_enabled INTEGER DEFAULT 1,
+                balance_notify_threshold_type TEXT DEFAULT 'fixed',
+                balance_notify_threshold INTEGER DEFAULT 0,
+                balance_notify_extra_emails TEXT DEFAULT '[]',
+                total_recharged INTEGER DEFAULT 0,
+                rpm_limit INTEGER DEFAULT 0,
                 aff_code TEXT UNIQUE,
                 aff_count INTEGER DEFAULT 0,
                 aff_quota INTEGER DEFAULT 0,
+                aff_frozen_quota INTEGER DEFAULT 0,
                 aff_history INTEGER DEFAULT 0,
+                aff_rebate_rate_percent REAL,
                 inviter_id INTEGER DEFAULT 0,
                 setting TEXT,
                 remark TEXT,
@@ -53,6 +72,35 @@ def _create_newapi_sqlite_schema(db_path: pathlib.Path) -> None:
                 auth_version INTEGER NOT NULL DEFAULT 1,
                 deleted_at TEXT
             );
+            CREATE TABLE legacy_login_aliases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                alias TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                source TEXT NOT NULL DEFAULT 'sub2api',
+                created_at TEXT,
+                UNIQUE(alias, user_id)
+            );
+            CREATE TABLE user_allowed_groups (
+                user_id INTEGER NOT NULL,
+                group_id INTEGER NOT NULL,
+                group_name TEXT,
+                PRIMARY KEY (user_id, group_id)
+            );
+            CREATE TABLE user_platform_quotas (
+                user_id INTEGER NOT NULL,
+                platform TEXT NOT NULL,
+                daily_limit INTEGER,
+                weekly_limit INTEGER,
+                monthly_limit INTEGER,
+                daily_usage INTEGER NOT NULL DEFAULT 0,
+                weekly_usage INTEGER NOT NULL DEFAULT 0,
+                monthly_usage INTEGER NOT NULL DEFAULT 0,
+                daily_window_start INTEGER NOT NULL DEFAULT 0,
+                weekly_window_start INTEGER NOT NULL DEFAULT 0,
+                monthly_window_start INTEGER NOT NULL DEFAULT 0,
+                deleted_at TEXT,
+                PRIMARY KEY (user_id, platform)
+            );
             CREATE TABLE two_fas (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER UNIQUE NOT NULL,
@@ -61,6 +109,27 @@ def _create_newapi_sqlite_schema(db_path: pathlib.Path) -> None:
                 failed_attempts INTEGER DEFAULT 0,
                 created_at TEXT,
                 updated_at TEXT
+            );
+            CREATE TABLE affiliate_ledgers (
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER,
+                source_user_id INTEGER,
+                source_order_id INTEGER,
+                source_order_type TEXT,
+                trade_no TEXT,
+                action TEXT,
+                amount INTEGER,
+                payment_amount REAL,
+                payment_currency TEXT,
+                rebate_rate_percent REAL,
+                frozen_until INTEGER,
+                operation_id TEXT UNIQUE,
+                balance_after INTEGER,
+                aff_quota_after INTEGER,
+                aff_frozen_quota_after INTEGER,
+                aff_history_quota_after INTEGER,
+                created_at INTEGER,
+                updated_at INTEGER
             );
             CREATE TABLE subscription_plans (
                 id INTEGER PRIMARY KEY,
@@ -95,6 +164,7 @@ def _create_newapi_sqlite_schema(db_path: pathlib.Path) -> None:
                 owner_user_id INTEGER UNIQUE,
                 name TEXT,
                 seat_limit INTEGER NOT NULL DEFAULT 0,
+                closed_at INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER
             );
             CREATE TABLE tokens (
@@ -240,6 +310,7 @@ def _synthetic_snapshot() -> dict:
                 "status": "active",
                 "signup_source": "email",
                 "pricing_site": "main",
+                "registration_site": "main.example",
                 "balance": 12.5,
                 "created_at": "2026-10-10T00:00:00Z",
                 "deleted_at": None,
@@ -253,7 +324,18 @@ def _synthetic_snapshot() -> dict:
                 "status": "active",
                 "signup_source": "realyu_legacy",
                 "pricing_site": "main",
+                "registration_site": "mirror.example",
                 "balance": 40.25,
+                "frozen_balance": 1.25,
+                "concurrency": 3,
+                "last_active_at": "2026-12-10T00:00:00Z",
+                "restrict_public_groups": True,
+                "balance_notify_enabled": False,
+                "balance_notify_threshold_type": "percent",
+                "balance_notify_threshold": 2.5,
+                "balance_notify_extra_emails": ["ops@example.invalid"],
+                "total_recharged": 42.5,
+                "rpm_limit": 17,
                 "created_at": "2026-10-11T00:00:00Z",
                 "deleted_at": None,
             },
@@ -266,6 +348,7 @@ def _synthetic_snapshot() -> dict:
                 "status": "active",
                 "signup_source": "realyu_username",
                 "pricing_site": "iplk",
+                "registration_site": "iplk.example",
                 "balance": -0.25,
                 "created_at": "2026-10-12T00:00:00Z",
                 "deleted_at": None,
@@ -290,10 +373,26 @@ def _synthetic_snapshot() -> dict:
             {"user_id": 20, "login_name": "member_login_exceeding_twenty_chars", "source_user_id": 20},
         ],
         "user_affiliates": [
-            {"user_id": 10, "aff_code": "CAP10AFF", "inviter_id": None, "aff_count": 1, "aff_quota": 1.5, "aff_history_quota": 3.0},
+            {"user_id": 10, "aff_code": "CAP10AFF", "inviter_id": None, "aff_count": 1, "aff_quota": 1.5, "aff_frozen_quota": 0.5, "aff_history_quota": 3.0, "aff_rebate_rate_percent": 12.5},
             {"user_id": 20, "aff_code": "MEM20AFF", "inviter_id": 10, "aff_count": 0, "aff_quota": 0.0, "aff_history_quota": 0.0},
         ],
+        "user_affiliate_ledger": [
+            {"id": 901, "user_id": 10, "action": "accrue", "amount": 0.5, "source_user_id": 20, "source_order_id": 1, "source_order_type": "topup", "trade_no": "synth_topup_1", "frozen_until": "2027-01-01T00:00:00Z", "payment_amount": 17.5, "payment_currency": "CNY", "rebate_rate_percent": 20},
+        ],
         "user_allowed_groups": [{"user_id": 1, "group_id": 178}],
+        "user_platform_quotas": [{
+            "user_id": 10,
+            "platform": "claude",
+            "daily_limit_usd": 10,
+            "weekly_limit_usd": None,
+            "monthly_limit_usd": 50,
+            "daily_usage_usd": 1.5,
+            "weekly_usage_usd": 2.5,
+            "monthly_usage_usd": 7.5,
+            "daily_window_start": "2026-12-18T00:00:00Z",
+            "weekly_window_start": "2026-12-15T00:00:00Z",
+            "monthly_window_start": "2026-12-01T00:00:00Z",
+        }],
         "realyu_personal_access": [
             {"user_id": 1, "funding_group_id": 178, "default_key_id": 101},
             {"user_id": 20, "funding_group_id": 58, "default_key_id": 104},
@@ -365,6 +464,9 @@ def _synthetic_snapshot() -> dict:
         ],
         "settings": [
             {"key": "site_name", "value": "RealYu API"},
+            {"key": "affiliate_enabled", "value": "true"},
+            {"key": "affiliate_rebate_rate", "value": "20"},
+            {"key": "affiliate_rebate_freeze_hours", "value": "72"},
         ],
         "usage_by_api_key": [
             {"api_key_id": 104, "request_count": 12, "total_actual_cost_usd": 2.5, "last_used_unix": 1797500000},
@@ -376,6 +478,292 @@ def _synthetic_snapshot() -> dict:
 
 
 class TestMigrateSub2APIDB(unittest.TestCase):
+    def test_affiliate_policy_preflight_requires_source_settings(self) -> None:
+        snap = _synthetic_snapshot()
+        policy = etl.reconcile_affiliate_policy(snap)
+        self.assertTrue(policy["passed"], policy)
+        self.assertEqual(policy["observed"]["affiliate_enabled"], True)
+        self.assertEqual(policy["observed"]["affiliate_rebate_rate"], "20")
+        self.assertEqual(policy["observed"]["affiliate_rebate_freeze_hours"], 72)
+
+        snap["settings"] = [{"key": "site_name", "value": "RealYu API"}]
+        missing = etl.reconcile_affiliate_policy(snap)
+        self.assertFalse(missing["passed"])
+        self.assertEqual(missing["missing_keys"], list(etl.AFFILIATE_POLICY_KEYS))
+
+    def test_subscription_price_catalog_preflight_is_strict_and_read_only(self) -> None:
+        snap = _synthetic_snapshot()
+
+        # The fixture has only the 1398 CNY plan, so the six-point public card
+        # must fail closed with an explicit missing-price list.
+        initial = etl.reconcile_subscription_price_catalog(snap)
+        self.assertFalse(initial["passed"])
+        self.assertIn("98.00", initial["missing_prices_cny"])
+        self.assertNotIn("1398.00", initial["observed_saleable_prices_cny"])
+        self.assertIn("1398.00", initial["team_prices_cny"])
+
+        # Add the remaining confirmed prices and verify the helper does not
+        # mutate source rows or reject unrelated IPLK/seat plans.
+        next_id = 100
+        for price in etl.CANONICAL_PACKAGE_PRICES_CNY:
+            if format(price, ".2f") in initial["observed_saleable_prices_cny"]:
+                continue
+            snap["subscription_plans"].append({
+                "id": next_id,
+                "name": f"Public {price} CNY",
+                "price": float(price),
+                "currency": "CNY",
+                "for_sale": True,
+            })
+            next_id += 1
+        snap["subscription_plans"].append({
+            "id": next_id,
+            "name": "IPLK seat plan",
+            "price": 58,
+            "currency": "CNY",
+            "for_sale": True,
+        })
+        passed = etl.reconcile_subscription_price_catalog(snap)
+        self.assertTrue(passed["passed"], passed)
+        self.assertEqual(passed["superseded_prices_cny"], [])
+
+        # A stale legacy card is a blocking signal even when all six current
+        # points are present.
+        snap["subscription_plans"].append({
+            "id": next_id + 1,
+            "name": "Legacy card",
+            "price": 99,
+            "currency": "CNY",
+            "for_sale": "true",
+        })
+        stale = etl.reconcile_subscription_price_catalog(snap)
+        self.assertFalse(stale["passed"])
+        self.assertEqual(stale["superseded_prices_cny"], ["99.00"])
+
+    def test_announcements_keep_titles_long_content_and_source_metadata(self) -> None:
+        snap = _synthetic_snapshot()
+        original_content = "历史公告正文 " * 120
+        snap["announcements"][0].update({
+            "title": "历史公告标题",
+            "content": original_content,
+            "type": "unsupported-source-type",
+            "starts_at": "2026-12-01T00:00:00Z",
+            "ends_at": "2027-01-01T00:00:00Z",
+            "notify_mode": "silent",
+        })
+
+        bundle = etl.transform_sub2api_to_newapi(snap)
+        announcements = json.loads(bundle["options"]["console_setting.announcements"])
+        self.assertEqual(len(announcements), 1)
+        migrated = announcements[0]
+        self.assertEqual(migrated["id"], 1)
+        self.assertEqual(migrated["title"], "历史公告标题")
+        self.assertEqual(migrated["extra"], "历史公告标题")
+        self.assertEqual(migrated["type"], "default")
+        self.assertLessEqual(len(migrated["content"]), 495)
+        self.assertLessEqual(len(migrated["extra"]), 100)
+        self.assertEqual(migrated["legacyContent"], original_content.strip())
+        self.assertEqual(migrated["endsAt"], "2027-01-01T00:00:00Z")
+        self.assertEqual(migrated["legacyNotifyMode"], "silent")
+
+    def test_public_settings_map_to_newapi_options_without_gateway_secrets(self) -> None:
+        snap = _synthetic_snapshot()
+        snap["settings"].extend([
+            {"key": "registration_enabled", "value": "true"},
+            {"key": "realyu_username_registration_enabled", "value": "true"},
+            {"key": "email_verify_enabled", "value": "true"},
+            {"key": "frontend_url", "value": "https://api.example.invalid"},
+            {"key": "MIN_RECHARGE_AMOUNT", "value": "5"},
+            {"key": "payment_enabled", "value": "true"},
+            {"key": "ENABLED_PAYMENT_TYPES", "value": "wxpay"},
+            {"key": "payment_visible_method_wxpay_enabled", "value": "true"},
+            {"key": "payment_visible_method_alipay_enabled", "value": "false"},
+            {"key": "subscription_enabled", "value": "true"},
+            {"key": "purchase_subscription_enabled", "value": "false"},
+        ])
+
+        bundle = etl.transform_sub2api_to_newapi(snap)
+        self.assertEqual(bundle["options"]["RegisterEnabled"], "true")
+        self.assertEqual(bundle["options"]["PasswordRegisterEnabled"], "true")
+        self.assertEqual(bundle["options"]["EmailVerificationEnabled"], "false")
+        self.assertEqual(bundle["options"]["ServerAddress"], "https://api.example.invalid")
+        self.assertEqual(bundle["options"]["MinTopUp"], "5")
+        self.assertEqual(
+            json.loads(bundle["options"]["PayMethods"]),
+            [{"name": "微信", "icon": "SiWechat", "type": "wxpay", "min_topup": "5"}],
+        )
+        self.assertEqual(bundle["options"]["realyu_source.purchase_subscription_enabled"], "false")
+
+    def test_settings_credential_values_are_redacted_by_setting_key(self) -> None:
+        # Settings use a generic ``value`` column, so field-name-only
+        # sanitization would leak credentials such as smtp_password.
+        smtp = {"key": "smtp_password", "value": "smtp-secret-value-123"}
+        unsubscribe = {"key": "notification_email_unsubscribe_secret", "value": "unsubscribe-secret-456"}
+        public = {"key": "payment_enabled", "value": "true"}
+
+        smtp_clean = etl._sanitize_snapshot_compat_row("settings", smtp)
+        unsubscribe_clean = etl._sanitize_snapshot_compat_row("settings", unsubscribe)
+        public_clean = etl._sanitize_snapshot_compat_row("settings", public)
+
+        for clean, source in ((smtp_clean, smtp), (unsubscribe_clean, unsubscribe)):
+            self.assertNotIn("value", clean)
+            metadata = clean["_redacted_fields"]["settings.value"]
+            self.assertTrue(metadata["present"])
+            self.assertEqual(
+                metadata["sha256"],
+                hashlib.sha256(
+                    json.dumps(source["value"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                ).hexdigest(),
+            )
+            self.assertNotIn(source["value"], json.dumps(clean, ensure_ascii=False))
+
+        self.assertEqual(public_clean["value"], "true")
+        self.assertNotIn("settings.value", public_clean.get("_redacted_fields", {}))
+
+    def test_synthetic_inviter_remap_is_preserved_in_migration_audit(self) -> None:
+        snap = _synthetic_snapshot()
+        # User 99 is a synthetic technical principal and is intentionally
+        # excluded from the target users table. The invitee must be detached
+        # from that principal while the original attribution remains auditable.
+        for affiliate in snap["user_affiliates"]:
+            if affiliate["user_id"] == 20:
+                affiliate["inviter_id"] = 99
+
+        bundle = etl.transform_sub2api_to_newapi(snap)
+        migrated = {int(user["id"]): user for user in bundle["users"]}
+        self.assertEqual(migrated[20]["inviter_id"], 0)
+        self.assertEqual(
+            bundle["migration_audit"]["synthetic_inviter_remaps"],
+            [{
+                "invitee_user_id": 20,
+                "legacy_inviter_id": 99,
+                "replacement_inviter_id": 0,
+                "reason": "synthetic_team_principal",
+            }],
+        )
+
+    def test_legacy_login_aliases_preserve_source_usernames(self) -> None:
+        snap = _synthetic_snapshot()
+        # Two source rows intentionally share one username. The target user
+        # transform may suffix one row, but both source spellings remain
+        # available to the compatibility login table.
+        snap["users"][1]["username"] = "duplicate-source-login"
+        snap["users"][2]["username"] = "duplicate-source-login"
+        snap["realyu_legacy_identities"][0]["login_name"] = "legacy-captain-login"
+
+        bundle = etl.transform_sub2api_to_newapi(snap)
+        aliases = {(row["alias"], int(row["user_id"]), row["source"]) for row in bundle["legacy_login_aliases"]}
+        self.assertIn(("duplicate-source-login", 10, "sub2api_username"), aliases)
+        self.assertIn(("duplicate-source-login", 20, "sub2api_username"), aliases)
+        self.assertIn(("legacy-captain-login", 10, "sub2api_legacy_login"), aliases)
+
+    def test_skipped_affiliate_ledger_rows_are_audited(self) -> None:
+        snap = _synthetic_snapshot()
+        snap["user_affiliate_ledger"].extend([
+            {"id": 902, "user_id": 10, "action": "accrue", "amount": 0},
+            {"id": 903, "user_id": 99, "action": "accrue", "amount": 1.0},
+        ])
+
+        bundle = etl.transform_sub2api_to_newapi(snap)
+        self.assertEqual([int(row["id"]) for row in bundle["affiliate_ledgers"]], [901])
+        self.assertEqual(
+            bundle["migration_audit"]["affiliate_ledger_skips"],
+            [
+                {"ledger_id": 902, "source_user_id": 10, "reason": "zero_amount"},
+                {"ledger_id": 903, "source_user_id": 99, "reason": "excluded_user"},
+            ],
+        )
+
+    def test_duplicate_affiliate_operation_id_is_audited(self) -> None:
+        snap = _synthetic_snapshot()
+        snap["user_affiliate_ledger"].append({
+            "id": 902,
+            "user_id": 10,
+            "action": "accrue",
+            "amount": 0.25,
+            "operation_id": "duplicate-op",
+        })
+        snap["user_affiliate_ledger"][0]["operation_id"] = "duplicate-op"
+
+        bundle = etl.transform_sub2api_to_newapi(snap)
+        remaps = bundle["migration_audit"]["affiliate_operation_id_remaps"]
+        self.assertEqual(len(remaps), 1)
+        self.assertEqual(remaps[0]["ledger_id"], 902)
+        self.assertEqual(remaps[0]["original_operation_id"], "duplicate-op")
+        self.assertTrue(remaps[0]["replacement_operation_id"].endswith("-902"))
+
+    def test_compatibility_row_skips_are_audited(self) -> None:
+        snap = _synthetic_snapshot()
+        snap["user_allowed_groups"].extend([
+            {"user_id": 99, "group_id": 2},
+            {"user_id": 10, "group_id": 0},
+        ])
+        snap["user_platform_quotas"] = [
+            {"user_id": 99, "platform": "video", "daily_limit": 1},
+            {"user_id": 10, "platform": "", "daily_limit": 1},
+        ]
+
+        bundle = etl.transform_sub2api_to_newapi(snap)
+        self.assertEqual(
+            bundle["migration_audit"]["user_allowed_group_skips"],
+            [
+                {"user_id": 10, "group_id": 0, "reason": "invalid_group_id"},
+                {"user_id": 99, "group_id": 2, "reason": "excluded_user"},
+            ],
+        )
+        self.assertEqual(
+            bundle["migration_audit"]["user_platform_quota_skips"],
+            [
+                {"user_id": 10, "platform": "", "reason": "invalid_platform"},
+                {"user_id": 99, "platform": "video", "reason": "excluded_user"},
+            ],
+        )
+
+    def test_main_blocks_compatibility_skips_before_target_write(self) -> None:
+        snap = _synthetic_snapshot()
+        managed = {int(plan["plan_id"]): plan for plan in snap.get("realyu_managed_plans", [])}
+        existing = {
+            round(float(plan.get("price") or 0), 2)
+            for plan in snap["subscription_plans"]
+            if str(managed.get(int(plan.get("id") or 0), {}).get("funding_scope") or "personal").lower() != "team"
+        }
+        next_id = 100
+        for price in etl.CANONICAL_PACKAGE_PRICES_CNY:
+            price_float = float(price)
+            if round(price_float, 2) in existing:
+                continue
+            snap["subscription_plans"].append({
+                "id": next_id,
+                "name": f"Public {price_float:g} CNY",
+                "price": price_float,
+                "currency": "CNY",
+                "for_sale": True,
+            })
+            next_id += 1
+        snap["user_platform_quotas"] = [
+            {"user_id": 99, "platform": "video", "daily_limit": 1},
+            {"user_id": 10, "platform": "", "daily_limit": 1},
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            snapshot_path = tmp_path / "snapshot.json"
+            db_path = tmp_path / "target.db"
+            snapshot_path.write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+            _create_newapi_sqlite_schema(db_path)
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                rc = etl.main([
+                    "--snapshot-json", str(snapshot_path),
+                    "--sqlite-path", str(db_path),
+                ])
+            self.assertEqual(rc, 2)
+            blocked = json.loads(stdout.getvalue())
+            self.assertEqual(blocked["migration_blocked"], "migration_preflight_failed")
+            self.assertIn("compatibility_field_reconciliation", blocked)
+            target = etl.SQLiteTarget(db_path)
+            self.assertEqual(target.query_json("SELECT COUNT(*) AS c FROM users")[0]["c"], 0)
+
     def test_idempotent_etl_and_reconciliation_on_sqlite(self) -> None:
         snap = _synthetic_snapshot()
         with tempfile.TemporaryDirectory() as tmp:
@@ -415,17 +803,29 @@ class TestMigrateSub2APIDB(unittest.TestCase):
             self.assertEqual(tokens[104]["unlimited_quota"], 0)
 
             # Verify users roles, synthetic email scrubbing, and affiliate quota conversion
-            users = {int(r["id"]): r for r in target.query_json('SELECT id, username, display_name, email, role, "group", aff_code, aff_quota, aff_history FROM users')}
+            users = {int(r["id"]): r for r in target.query_json('SELECT id, username, display_name, pricing_site, registration_site, email, role, "group", aff_code, aff_quota, aff_frozen_quota, aff_history, aff_rebate_rate_percent FROM users')}
             self.assertEqual(users[1]["role"], 100)
             self.assertEqual(users[1]["group"], "core")
             self.assertEqual(users[10]["username"], "captain_login")
             self.assertEqual(users[10]["display_name"], "Captain Display Name")
+            self.assertEqual(users[10]["pricing_site"], "main")
+            self.assertEqual(users[10]["registration_site"], "mirror.example")
             self.assertEqual(users[10]["email"], "")  # @realyu-legacy.invalid scrubbed
             self.assertEqual(users[10]["aff_code"], "CAP10AFF")
             self.assertEqual(users[10]["aff_quota"], 750_000)
+            self.assertEqual(users[10]["aff_frozen_quota"], 250_000)
             self.assertEqual(users[10]["aff_history"], 1_500_000)
+            self.assertEqual(users[10]["aff_rebate_rate_percent"], 12.5)
+            ledgers = target.query_json('SELECT id, user_id, source_order_id, action, amount, frozen_until FROM affiliate_ledgers')
+            self.assertEqual(len(ledgers), 1)
+            self.assertEqual(ledgers[0]["id"], 901)
+            self.assertEqual(ledgers[0]["amount"], 250_000)
             self.assertEqual(users[20]["role"], 10)
             self.assertEqual(users[20]["group"], "iplk")
+            self.assertEqual(users[20]["registration_site"], "iplk.example")
+
+            self.assertEqual(users[20]["pricing_site"], "iplk")
+            self.assertEqual(users[1]["registration_site"], "main.example")
 
             # Verify payment gateway options scrubbed in rehearsal mode
             opts = {r["key"]: r["value"] for r in target.query_json('SELECT "key", "value" FROM options')}
@@ -447,6 +847,46 @@ class TestMigrateSub2APIDB(unittest.TestCase):
             etl.apply_transformed_data(target, bundle)
             healed_rec = etl.reconcile_target(target, snap, bundle)
             self.assertTrue(healed_rec["all_passed"])
+
+            # Affiliate ledger parity is field-exact, not limited to the
+            # identifying amount tuple. A changed trade number must fail the
+            # reconcile gate and be healed by the same idempotent apply.
+            conn = sqlite3.connect(str(db_path))
+            try:
+                conn.execute("UPDATE affiliate_ledgers SET trade_no = 'tampered_trade' WHERE id = 901")
+                conn.commit()
+            finally:
+                conn.close()
+            tampered_ledger_rec = etl.reconcile_target(target, snap, bundle)
+            self.assertFalse(tampered_ledger_rec["all_passed"])
+            self.assertFalse(tampered_ledger_rec["checks"]["affiliate_ledger_exact_match"])
+            etl.apply_transformed_data(target, bundle)
+            healed_ledger_rec = etl.reconcile_target(target, snap, bundle)
+            self.assertTrue(healed_ledger_rec["all_passed"])
+
+            # The rebate policy is part of the migration contract. Changing a
+            # target option must fail the same reconcile gate as a ledger edit.
+            conn = sqlite3.connect(str(db_path))
+            try:
+                conn.execute(
+                    "UPDATE options SET value = '99' WHERE key = 'affiliate_setting.rebate_rate_percent'"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            tampered_policy_rec = etl.reconcile_target(target, snap, bundle)
+            self.assertFalse(tampered_policy_rec["all_passed"])
+            self.assertFalse(tampered_policy_rec["checks"]["affiliate_policy_exact_match"])
+            etl.apply_transformed_data(target, bundle)
+            healed_policy_rec = etl.reconcile_target(target, snap, bundle)
+            self.assertTrue(healed_policy_rec["all_passed"])
+
+    def test_closed_team_state_is_preserved_for_runtime_gating(self) -> None:
+        snap = _synthetic_snapshot()
+        snap["realyu_teams"][0]["closed_at"] = 1_797_000_000
+        bundle = etl.transform_sub2api_to_newapi(snap, preserve_payment_gateways=False)
+        teams = {int(team["id"]): team for team in bundle["workspace_teams"]}
+        self.assertEqual(teams[5]["closed_at"], 1_797_000_000)
 
     def test_preserve_payment_gateways_and_soft_deleted_collisions(self) -> None:
         snap = _synthetic_snapshot()
@@ -502,6 +942,42 @@ class TestMigrateSub2APIDB(unittest.TestCase):
             self.assertTrue(users[30]["username"].endswith("_del_30"))
             self.assertEqual(users[30]["email"], "")
             self.assertIsNotNone(users[30]["deleted_at"])
+
+    def test_authoritative_replace_preserves_native_pricing_options(self) -> None:
+        snap = _synthetic_snapshot()
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = pathlib.Path(tmp) / "test_authoritative_options.db"
+            _create_newapi_sqlite_schema(db_path)
+            conn = sqlite3.connect(str(db_path))
+            try:
+                conn.executemany(
+                    'INSERT INTO options ("key", "value") VALUES (?, ?)',
+                    [
+                        ("ModelRatio", '{"gpt-test": 0.125}'),
+                        ("CompletionRatio", '{"gpt-test": 1}'),
+                        ("CacheRatio", '{"gpt-test": 0.05}'),
+                        ("ImageRatio", '{"gpt-image": 1}'),
+                        ("AudioRatio", '{"gpt-audio": 1}'),
+                        ("stale-local-option", "must-be-removed-by-cutover"),
+                    ],
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            bundle = etl.transform_sub2api_to_newapi(snap, preserve_payment_gateways=False)
+            target = etl.SQLiteTarget(db_path)
+            etl.apply_transformed_data(target, bundle, authoritative_replace=True)
+            options = {
+                row["key"]: row["value"]
+                for row in target.query_json('SELECT "key", "value" FROM options')
+            }
+            self.assertEqual(options["ModelRatio"], '{"gpt-test": 0.125}')
+            self.assertEqual(options["CompletionRatio"], '{"gpt-test": 1}')
+            self.assertEqual(options["CacheRatio"], '{"gpt-test": 0.05}')
+            self.assertEqual(options["ImageRatio"], '{"gpt-image": 1}')
+            self.assertEqual(options["AudioRatio"], '{"gpt-audio": 1}')
+            self.assertNotIn("stale-local-option", options)
 
 
 if __name__ == "__main__":

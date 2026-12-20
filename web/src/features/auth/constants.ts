@@ -32,7 +32,13 @@ export const loginFormSchema = z.object({
 export const registerFormSchema = z
   .object({
     username: z.string().min(1, 'Please enter your username'),
-    email: z.string().optional(),
+    email: z
+      .string()
+      .trim()
+      .min(1, 'Please enter your email')
+      .email('Please enter a valid email address'),
+    displayName: z.string().trim().max(100).optional(),
+    affCode: z.string().trim().max(32).optional(),
     password: accountPasswordSchema,
     confirmPassword: z.string().min(1, 'Please confirm your password'),
   })

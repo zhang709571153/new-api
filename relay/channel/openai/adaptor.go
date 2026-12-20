@@ -518,6 +518,13 @@ func (a *Adaptor) ConvertAudioRequest(c *gin.Context, info *relaycommon.RelayInf
 }
 
 func (a *Adaptor) ConvertImageRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.ImageRequest) (any, error) {
+	// OpenAI's current image task contract no longer accepts the legacy
+	// response_format member. Keep the client-facing field for response
+	// shaping, but do not forward it to gpt-image-2 aliases.
+	filterLegacyResponseFormat := shouldFilterLegacyImageResponseFormat(info, request)
+	if filterLegacyResponseFormat {
+		request.ResponseFormat = ""
+	}
 	switch info.RelayMode {
 	case relayconstant.RelayModeImagesEdits:
 		if isJSONRequest(c) {
@@ -543,7 +550,7 @@ func (a *Adaptor) ConvertImageRequest(c *gin.Context, info *relaycommon.RelayInf
 		// 写入所有非文件字段
 		if mf != nil {
 			for key, values := range mf.Value {
-				if key == "model" {
+				if key == "model" || filterLegacyResponseFormat && key == "response_format" {
 					continue
 				}
 				for _, value := range values {
@@ -647,6 +654,26 @@ func (a *Adaptor) ConvertImageRequest(c *gin.Context, info *relaycommon.RelayInf
 	default:
 		return request, nil
 	}
+}
+
+func shouldFilterLegacyImageResponseFormat(info *relaycommon.RelayInfo, request dto.ImageRequest) bool {
+	names := []string{request.Model}
+	if info == nil {
+		return false
+	}
+	originModelName := info.OriginModelName
+	upstreamModelName := ""
+	if info.ChannelMeta != nil {
+		upstreamModelName = info.ChannelMeta.UpstreamModelName
+	}
+	names = append(names, originModelName, upstreamModelName)
+	for _, name := range names {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if strings.HasPrefix(name, "gpt-image-2") {
+			return true
+		}
+	}
+	return false
 }
 
 func isJSONRequest(c *gin.Context) bool {

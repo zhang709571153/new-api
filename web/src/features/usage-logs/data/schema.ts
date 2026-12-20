@@ -26,6 +26,14 @@ import { z } from 'zod'
 export const usageLogSchema = z.object({
   id: z.number(),
   user_id: z.number(),
+  // Billing remains attached to user_id.  Workspace fields identify the
+  // member who actually submitted a team-key request and are optional for
+  // legacy rows and ordinary keys.
+  workspace_user_id: z.number().default(0),
+  workspace_username: z.string().default(''),
+  workspace_display_name: z.string().default(''),
+  funding_user_id: z.number().default(0),
+  funding_team_id: z.number().default(0),
   created_at: z.number(),
   type: z.number(),
   content: z.string(),

@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/gin-gonic/gin"
 )
 
@@ -19,7 +20,7 @@ var userRequests = struct {
 }{active: make(map[int]int)}
 
 func UserConcurrencyLimit() gin.HandlerFunc {
-	limit := userConcurrencyLimit(common.GetEnvOrDefault("RELAY_USER_CONCURRENCY", 0))
+	globalLimit := common.GetEnvOrDefault("RELAY_USER_CONCURRENCY", 0)
 	exempt := map[int]bool{}
 	for value := range strings.SplitSeq(common.GetEnvOrDefaultString("RELAY_CONCURRENCY_EXEMPT_IDS", ""), ",") {
 		if id, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && id > 0 {
@@ -31,7 +32,11 @@ func UserConcurrencyLimit() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		limit(c)
+		if configured := common.GetContextKeyInt(c, constant.ContextKeyUserConcurrency); configured > 0 {
+			userConcurrencyLimit(configured)(c)
+			return
+		}
+		userConcurrencyLimit(globalLimit)(c)
 	}
 }
 

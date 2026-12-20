@@ -21,7 +21,10 @@ import { memo, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
-import { ModelBrandIcon } from '@/components/realyu-brand-icons'
+import {
+  hasModelBrandIcon,
+  ModelBrandIcon,
+} from '@/components/realyu-brand-icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { getLobeIcon } from '@/lib/lobe-icon'
@@ -70,7 +73,13 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const tags = parseTags(props.model.tags)
   const groups = props.model.enable_groups || []
   const endpoints = props.model.supported_endpoint_types || []
-  const modelIconKey = props.model.icon || props.model.vendor_icon
+  const modelIconKey =
+    props.model.icon ||
+    props.model.vendor_icon ||
+    (!hasModelBrandIcon(props.model.model_name, props.model.vendor_name)
+      ? props.model.billing_plugin_variants?.find((variant) => variant.icon)
+          ?.icon
+      : undefined)
   const modelIcon = modelIconKey ? getLobeIcon(modelIconKey, 28) : null
   const isUnconfiguredTaskUsage = isUnconfiguredTaskUsageModel(model)
   const billingTime = useBillingTime(model.billing_expr)

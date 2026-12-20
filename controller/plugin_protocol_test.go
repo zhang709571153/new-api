@@ -688,7 +688,7 @@ func TestServeTaskPluginProtocolNonStreamUsesFinalHookAndHostEnvelope(t *testing
 	assert.Equal(t, "completed", response.Status)
 	assert.Equal(t, "video-model", response.Model)
 	assert.Equal(t, "task_final", response.Metadata["task_id"])
-	assert.Equal(t, "kept", response.Metadata["plugin_field"])
+	assert.NotContains(t, response.Metadata, "plugin_field")
 	require.Len(t, response.Output, 1)
 	assert.Equal(t, "item_task_final_0", response.Output[0].ID)
 	assert.Equal(t, "completed", response.Output[0].Status)
@@ -1614,6 +1614,11 @@ export function buildSubmitRequest(ctx){return {url:ctx.baseUrl+"/images"};}
 export function parseSubmitResponse(ctx,resp){return {taskId:"vendor"};}
 export function buildQueryRequest(){return {url:"https://provider.example"};}
 export function parseTaskResult(){return {status:"SUCCESS"};}
+export function listArtifacts(task){
+  if (!task || task.status !== "SUCCESS") return [];
+  return (task.data && task.data.images || []).map(function(_, index){return {key:"image-"+(index+1), type:"image"};});
+}
+export function buildContentRequest(){return {url:"https://cdn.example/image.png"};}
 export const protocols = {openai_image: {
   decodeRequest: function(ctx) { return {kind:"submit", model: ctx.model, requestBody: ctx.body.value}; },
   render: function(ctx, task) {
@@ -1666,6 +1671,10 @@ func imageProtocolTestOutcome(info *relaycommon.RelayInfo, status model.TaskStat
 	return &taskSubmissionOutcome{Result: &relay.TaskSubmitResult{}, Task: task, RelayInfo: info}
 }
 
+func testImageArtifactContentURL(taskID, artifactKey string) (string, error) {
+	return "https://gateway.example/v1/tasks/" + taskID + "/artifacts/" + artifactKey + "/content", nil
+}
+
 // The OpenAI Images protocol answers synchronously: an immediate result is
 // rendered by the plugin, `created` is host-filled, and response_format
 // b64_json inlines each URL while keeping the URL.
@@ -1674,15 +1683,17 @@ func TestServeTaskPluginImageProtocolRendersImmediateResultAndInlinesBase64(t *t
 		name, responseFormat string
 		downloadErr          error
 		wantB64              []any
+		wantStatus           int
 	}{
-		{"url", "", nil, []any{nil, nil}},
-		{"b64_json", "b64_json", nil, []any{"QUFB", "QUFB"}},
-		{"b64_json download failure keeps the URL", "b64_json", errors.New("blocked"), []any{nil, nil}},
+		{"url", "", nil, []any{nil, nil}, http.StatusOK},
+		{"b64_json", "b64_json", nil, []any{"QUFB", "QUFB"}, http.StatusOK},
+		{"b64_json download failure closes the response", "b64_json", errors.New("blocked"), []any{nil, nil}, http.StatusBadGateway},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pinned := imageProtocolTestEndpoint(t)
 			c, recorder := newImageProtocolTestContext(tc.responseFormat)
 			deps := pluginProtocolTestDeps()
+			deps.artifactContentURL = testImageArtifactContentURL
 			downloads := 0
 			deps.downloadImage = func(url string) (string, string, error) {
 				downloads++
@@ -1695,17 +1706,24 @@ func TestServeTaskPluginImageProtocolRendersImmediateResultAndInlinesBase64(t *t
 				return imageProtocolTestOutcome(info, model.TaskStatusSuccess, "https://cdn.example/1.png", "https://cdn.example/2.png"), nil
 			}
 			serveTaskPluginImageProtocol(c, pinned, deps)
-			require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+			require.Equal(t, tc.wantStatus, recorder.Code, recorder.Body.String())
 			var response map[string]any
 			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+			if tc.wantStatus != http.StatusOK {
+				assert.Equal(t, "image_content_unavailable", response["error"].(map[string]any)["code"])
+				return
+			}
 			assert.Equal(t, float64(1_710_000_000), response["created"])
-			assert.Equal(t, "test", response["vendor"], "plugin fields are preserved")
 			data, ok := response["data"].([]any)
 			require.True(t, ok)
 			require.Len(t, data, 2)
 			for index, entry := range data {
 				item := entry.(map[string]any)
-				assert.Equal(t, fmt.Sprintf("https://cdn.example/%d.png", index+1), item["url"])
+				if tc.responseFormat == "b64_json" {
+					assert.NotContains(t, item, "url")
+				} else {
+					assert.Equal(t, fmt.Sprintf("https://gateway.example/v1/tasks/task_image/artifacts/image-%d/content", index+1), item["url"])
+				}
 				assert.Equal(t, tc.wantB64[index], item["b64_json"])
 			}
 			if tc.responseFormat == "b64_json" {
@@ -1835,6 +1853,7 @@ func TestServeTaskPluginImageProtocolAppliesChannelOverrides(t *testing.T) {
 			originalText := string(request.BodyText)
 			c.Set(pluginruntime.ContextKeyProtocolRequest, request)
 			deps := pluginProtocolTestDeps()
+			deps.artifactContentURL = testImageArtifactContentURL
 			downloads, built, polls := 0, 0, 0
 			var finalAdaptor *taskjsplugin.TaskAdaptor
 			deps.downloadImage = func(string) (string, string, error) {
@@ -1975,25 +1994,16 @@ func TestServeTaskPluginImageProtocolAppliesChannelOverrides(t *testing.T) {
 			}
 			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 			require.Len(t, response.Data, 1)
-			wantURL, wantB64, wantDownloads := "https://cdn.example/image.png", "", 0
+			wantURL, wantB64, wantDownloads := "https://gateway.example/v1/tasks/task_image/artifacts/image-1/content", "", 0
 			if tc.inlineImage != "" {
 				wantURL, wantB64 = "", tc.inlineImage
 			} else if tc.wantB64 {
-				wantB64, wantDownloads = "QUFB", 1
+				wantURL, wantB64, wantDownloads = "", "QUFB", 1
 			}
 			assert.Equal(t, wantDownloads, downloads)
 			assert.Equal(t, wantB64, response.Data[0].B64)
 			assert.Equal(t, wantURL, response.Data[0].URL)
-			if pluginKey == "alibaba" {
-				assert.Contains(t, response.Metadata, "output", "vendor metadata remains available with Base64 output")
-				usage, ok := response.Metadata["usage"].(map[string]any)
-				require.True(t, ok)
-				countKey := "output_image_count"
-				if tc.async {
-					countKey = "image_count"
-				}
-				assert.EqualValues(t, 1, usage[countKey])
-			}
+			assert.Empty(t, response.Metadata, "plugin metadata is host-private")
 		})
 	}
 }
@@ -2046,6 +2056,7 @@ func TestServeTaskPluginImageProtocolWaitsForAsynchronousTask(t *testing.T) {
 			c, recorder := newImageProtocolTestContext("")
 			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://private.example.com")
 			deps := pluginProtocolTestDeps()
+			deps.artifactContentURL = testImageArtifactContentURL
 			deps.imagePollInterval = time.Millisecond
 			deps.submissionTimeout = 50 * time.Millisecond
 			polls := 0
@@ -2071,7 +2082,7 @@ func TestServeTaskPluginImageProtocolWaitsForAsynchronousTask(t *testing.T) {
 			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 			if tc.wantStatus == http.StatusOK {
 				assert.GreaterOrEqual(t, polls, 3)
-				assert.Equal(t, []any{map[string]any{"url": "https://cdn.example/polled.png"}}, response["data"])
+				assert.Equal(t, []any{map[string]any{"url": "https://gateway.example/v1/tasks/task_image/artifacts/image-1/content"}}, response["data"])
 				return
 			}
 			errorBody := response["error"].(map[string]any)

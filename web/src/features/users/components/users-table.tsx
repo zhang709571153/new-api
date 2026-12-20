@@ -196,6 +196,7 @@ export function UsersTable() {
         row.getValue('username'),
         row.original.display_name,
         row.original.email,
+        row.original.registration_site,
       ]
       return fields.some((field) =>
         String(field || '')
@@ -227,7 +228,7 @@ export function UsersTable() {
       skeletonKeyPrefix='users-skeleton'
       applyHeaderSize
       toolbarProps={{
-        searchPlaceholder: t('Filter by username, name or email...'),
+        searchPlaceholder: t('Filter by username, name, email or site...'),
         searchDebounceMs: 500,
         filters: [
           {

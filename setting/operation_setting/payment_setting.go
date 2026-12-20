@@ -12,19 +12,14 @@ type PaymentSetting struct {
 	AmountOptions  []int           `json:"amount_options"`
 	AmountDiscount map[int]float64 `json:"amount_discount"` // 充值金额对应的折扣，例如 100 元 0.9 表示 100 元充值享受 9 折优惠
 
-	ComplianceConfirmed    bool   `json:"compliance_confirmed"`
-	ComplianceTermsVersion string `json:"compliance_terms_version"`
-	ComplianceConfirmedAt  int64  `json:"compliance_confirmed_at"`
-	ComplianceConfirmedBy  int    `json:"compliance_confirmed_by"`
-	ComplianceConfirmedIP  string `json:"compliance_confirmed_ip"`
-
 	// 易支付签名方式：MD5 使用 EpayKey；RSA 使用商户私钥签名请求、平台公钥验证回调。
 	EpaySignType           string `json:"epay_sign_type"`
 	EpayMerchantPrivateKey string `json:"epay_merchant_private_key"`
 	EpayPlatformPublicKey  string `json:"epay_platform_public_key"`
+	// Epay compatibility mode. Empty/easypay keeps the generic protocol;
+	// zpay enables ZPay's GET order-query and callback confirmation rules.
+	EpayCompatibilityMode string `json:"epay_compatibility_mode"`
 }
-
-const CurrentComplianceTermsVersion = "v1"
 
 const (
 	EpaySignTypeMD5 = "MD5"
@@ -33,11 +28,16 @@ const (
 	EpaySignTypeOptionKey           = "payment_setting.epay_sign_type"
 	EpayMerchantPrivateKeyOptionKey = "payment_setting.epay_merchant_private_key"
 	EpayPlatformPublicKeyOptionKey  = "payment_setting.epay_platform_public_key"
+	EpayCompatibilityModeOptionKey  = "payment_setting.epay_compatibility_mode"
+
+	EpayCompatibilityModeEasyPay = ""
+	EpayCompatibilityModeZPay    = "zpay"
 )
 
 // 默认配置
 var paymentSetting = PaymentSetting{
-	AmountOptions:  []int{10, 20, 50, 100, 200, 500},
+	// Keep the public wallet presets aligned with the frozen DC9 wallet.
+	AmountOptions:  []int{50, 100, 200, 500, 1000},
 	AmountDiscount: map[int]float64{},
 	// 没有保存过签名方式的站点按 MD5 运行，升级后行为不变。
 	EpaySignType: EpaySignTypeMD5,
@@ -52,15 +52,17 @@ func GetPaymentSetting() *PaymentSetting {
 	return &paymentSetting
 }
 
-func IsPaymentComplianceConfirmed() bool {
-	return paymentSetting.ComplianceConfirmed &&
-		paymentSetting.ComplianceTermsVersion == CurrentComplianceTermsVersion
-}
-
 // ValidateEpaySignOption checks a change to the Epay signing settings against
 // the saved ones. While RSA is active, both keys must parse; under MD5 only a
 // newly entered key is checked.
 func ValidateEpaySignOption(key, value string) error {
+	if key == EpayCompatibilityModeOptionKey {
+		mode := strings.ToLower(strings.TrimSpace(value))
+		if mode != "" && mode != "easypay" && mode != EpayCompatibilityModeZPay {
+			return common.NewMessage("Epay compatibility mode must be empty, easypay, or zpay")
+		}
+		return nil
+	}
 	if key != EpaySignTypeOptionKey && key != EpayMerchantPrivateKeyOptionKey && key != EpayPlatformPublicKeyOptionKey {
 		return nil
 	}

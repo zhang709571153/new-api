@@ -170,7 +170,7 @@ func TestBuiltInKlingResponsesNonStreamDecodesWithOfficialGoSDK(t *testing.T) {
 	assert.Equal(t, "kling-v3", response.Model)
 	assert.Contains(t, response.OutputText(), "https://gateway.example/v1/tasks/task_kling_sdk_final/artifacts/video/content")
 	assert.NotContains(t, response.OutputText(), "upstream.example")
-	assert.Equal(t, "kling", response.Metadata["vendor"])
+	assert.NotContains(t, response.Metadata, "vendor")
 	assert.Equal(t, "task_kling_sdk_final", response.Metadata["task_id"])
 }
 

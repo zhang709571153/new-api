@@ -228,7 +228,8 @@ func testVideoResponsesProtocol(t *testing.T, testCase videoResponsesTestCase) {
 		assert.NotContains(t, text, "upstream.example")
 		metadata, ok := response["metadata"].(map[string]string)
 		require.True(t, ok)
-		assert.Equal(t, testCase.wantVendorName, metadata["vendor"])
+		assert.Equal(t, "completed", metadata["task_status"])
+		assert.NotContains(t, metadata, "vendor")
 	})
 
 	t.Run("requires a host artifact", func(t *testing.T) {

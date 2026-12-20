@@ -359,7 +359,7 @@ func TestPluginResponsesMachineNonStreamShapes(t *testing.T) {
 
 		metadata, ok := response["metadata"].(map[string]string)
 		require.True(t, ok)
-		assert.Equal(t, "kept", metadata["plugin_field"])
+		assert.NotContains(t, metadata, "plugin_field")
 		assert.Equal(t, "task_final", metadata["task_id"])
 		assert.Equal(t, "completed", metadata["task_status"])
 

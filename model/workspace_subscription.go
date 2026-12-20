@@ -164,9 +164,12 @@ func WorkspaceTeamFunding(team *WorkspaceTeam) (float64, []SubscriptionSummary, 
 		available := 0.0
 		for _, item := range subs {
 			s := item.Subscription
+			// Team packages are weekly pools. AmountTotal and AmountUsed are
+			// retained for historical settlement compatibility, but an exhausted
+			// legacy monthly field must not zero a still-available weekly pool.
 			remaining := max(int64(0), s.AmountTotal-s.AmountUsed)
 			if s.WeeklyAmount > 0 {
-				remaining = min(remaining, max(int64(0), s.WeeklyAmount-s.WeeklyUsed))
+				remaining = max(int64(0), s.WeeklyAmount-s.WeeklyUsed)
 			}
 			available += float64(remaining) / common.QuotaPerUnit
 		}

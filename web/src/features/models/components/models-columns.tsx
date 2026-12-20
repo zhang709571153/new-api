@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
 import { BadgeListCell, TruncatedCell } from '@/components/data-table'
+import { ModelBrandIcon } from '@/components/realyu-brand-icons'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -103,11 +104,15 @@ export function useModelsColumns(
         cell: ({ row }) => {
           const model = row.original
           const vendor = vendorMap.get(model.vendor_id ?? 0)
-          const iconKey = model.icon || vendor?.icon || model.model_name[0]
+          const iconKey = model.icon || vendor?.icon
           return (
             <div className='flex max-w-[320px] min-w-0 items-start gap-2.5 py-1'>
               <span className='mt-1 flex size-6 shrink-0 items-center justify-center'>
-                {getLobeIcon(iconKey, 24)}
+                {iconKey ? (
+                  getLobeIcon(iconKey, 24)
+                ) : (
+                  <ModelBrandIcon model={model.model_name} size={24} />
+                )}
               </span>
               <div className='min-w-0 flex-1'>
                 <div className='flex min-w-0 items-center gap-1'>

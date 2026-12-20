@@ -349,9 +349,13 @@ func migrateDB() error {
 		&WorkspacePersonalKey{},
 		&WorkspaceUsageAttribution{},
 		&User{},
+		&UserAllowedGroup{},
+		&UserPlatformQuota{},
+		&AffiliateLedger{},
 		&UserSession{},
 		&AuthFlow{},
 		&ExternalIdentityClaim{},
+		&LegacyLoginAlias{},
 		&PasskeyCredential{},
 		&Option{},
 		&LoginEncryptionKey{},
@@ -382,6 +386,7 @@ func migrateDB() error {
 		&CasbinRule{},
 		&AuthzRole{},
 		&UserAccessToken{},
+		&DC9HistoryRow{},
 	)
 	if err != nil {
 		return err

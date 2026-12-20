@@ -125,3 +125,44 @@ it.each([
     expect(screen.getByPlaceholderText('Minimum 1')).toBeVisible()
   }
 )
+
+it('keeps CNY recharge face values in the visible payment summary', () => {
+  render(
+    <I18nextProvider i18n={i18n}>
+      <RechargeFormCard
+        topupInfo={{
+          enable_online_topup: true,
+          payment_ready: true,
+          currency: 'CNY',
+          currency_baseline: true,
+          enable_stripe_topup: false,
+          pay_methods: [{ name: '微信', type: 'wxpay', min_topup: 1 }],
+          min_topup: 1,
+          stripe_min_topup: 1,
+          amount_options: [5],
+          discount: {},
+        }}
+        presetAmounts={[{ value: 5 }]}
+        selectedPreset={5}
+        topupAmount={5}
+        paymentAmount={5}
+        priceRatio={1}
+        usdExchangeRate={1}
+        calculating={false}
+        paymentLoading={null}
+        redemptionCode=''
+        redeeming={false}
+        onSelectPreset={vi.fn()}
+        onTopupAmountChange={vi.fn()}
+        onPaymentMethodSelect={vi.fn()}
+        onRedemptionCodeChange={vi.fn()}
+        onRedeem={vi.fn()}
+      />
+    </I18nextProvider>
+  )
+
+  expect(screen.getByTestId('wallet-confirm-pay')).toHaveTextContent(
+    '确认支付 ¥5.00'
+  )
+  expect(screen.queryByText(/¥35/)).not.toBeInTheDocument()
+})

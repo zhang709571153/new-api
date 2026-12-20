@@ -91,6 +91,49 @@ func TestGetTaskDoesNotProjectArtifacts(t *testing.T) {
 	assert.NotContains(t, recorder.Body.String(), "upstream.invalid")
 }
 
+func TestGetTaskScopesWorkspaceMemberTasks(t *testing.T) {
+	ownerTask := setupGenericTaskTest(t)
+	memberTask := &model.Task{
+		TaskID:          "task_workspace_member",
+		Platform:        ownerTask.Platform,
+		UserId:          ownerTask.UserId,
+		WorkspaceUserId: 8,
+		Status:          model.TaskStatusSuccess,
+		Progress:        "100%",
+		SubmitTime:      11,
+	}
+	siblingTask := &model.Task{
+		TaskID:          "task_workspace_sibling",
+		Platform:        ownerTask.Platform,
+		UserId:          ownerTask.UserId,
+		WorkspaceUserId: 9,
+		Status:          model.TaskStatusSuccess,
+		Progress:        "100%",
+		SubmitTime:      12,
+	}
+	require.NoError(t, model.DB.Create(memberTask).Error)
+	require.NoError(t, model.DB.Create(siblingTask).Error)
+
+	memberRecorder := httptest.NewRecorder()
+	memberContext, _ := gin.CreateTestContext(memberRecorder)
+	memberContext.Set("id", ownerTask.UserId)
+	memberContext.Set("workspace_user_id", memberTask.WorkspaceUserId)
+	memberContext.Params = gin.Params{{Key: "key", Value: memberTask.TaskID}}
+	memberContext.Request = httptest.NewRequest(http.MethodGet, "/v1/tasks/"+memberTask.TaskID, nil)
+	GetTask(memberContext)
+	assert.Equal(t, http.StatusOK, memberRecorder.Code)
+	assert.Contains(t, memberRecorder.Body.String(), memberTask.TaskID)
+
+	siblingRecorder := httptest.NewRecorder()
+	siblingContext, _ := gin.CreateTestContext(siblingRecorder)
+	siblingContext.Set("id", ownerTask.UserId)
+	siblingContext.Set("workspace_user_id", memberTask.WorkspaceUserId)
+	siblingContext.Params = gin.Params{{Key: "key", Value: siblingTask.TaskID}}
+	siblingContext.Request = httptest.NewRequest(http.MethodGet, "/v1/tasks/"+siblingTask.TaskID, nil)
+	GetTask(siblingContext)
+	assert.Equal(t, http.StatusNotFound, siblingRecorder.Code)
+}
+
 func TestGetTaskArtifactsReturnsEmptyForLegacyTask(t *testing.T) {
 	task := setupGenericTaskTest(t)
 	recorder := httptest.NewRecorder()

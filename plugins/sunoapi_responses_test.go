@@ -187,7 +187,8 @@ func TestSunoResponsesProtocol(t *testing.T) {
 		}
 		metadata, ok := response["metadata"].(map[string]string)
 		require.True(t, ok)
-		assert.Equal(t, "sunoapi", metadata["vendor"])
+		assert.Equal(t, "completed", metadata["task_status"])
+		assert.NotContains(t, metadata, "vendor")
 	})
 
 	t.Run("renders lyrics without audio artifacts", func(t *testing.T) {

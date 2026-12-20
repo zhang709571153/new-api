@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -214,6 +215,43 @@ func TestRechargeEpayCreditsQuotaExactlyOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, alreadyDone)
 	assert.Equal(t, 2*500000, getUserQuotaForPaymentGuardTest(t, user.Id))
+}
+
+func TestRechargeEpayCNYFaceValueCreditsExactlyThePaidCNY(t *testing.T) {
+	truncateTables(t)
+
+	oldQuotaPerUnit, oldRate := common.QuotaPerUnit, operation_setting.USDExchangeRate
+	common.QuotaPerUnit = 500000
+	operation_setting.USDExchangeRate = 7
+	t.Cleanup(func() {
+		common.QuotaPerUnit = oldQuotaPerUnit
+		operation_setting.USDExchangeRate = oldRate
+	})
+
+	user := insertUserForPaymentGuardTest(t, 507, 0)
+	order := TopUp{
+		UserId:          user.Id,
+		Amount:          5,
+		Money:           5,
+		Currency:        "CNY",
+		TradeNo:         "EPAYTESTCNYFACE",
+		PaymentMethod:   "wxpay",
+		PaymentProvider: PaymentProviderEpay,
+		CreateTime:      common.GetTimestamp(),
+		Status:          common.TopUpStatusPending,
+	}
+	require.NoError(t, DB.Create(&order).Error)
+
+	alreadyDone, err := RechargeEpay(order.TradeNo, "wxpay", "127.0.0.1")
+	require.NoError(t, err)
+	assert.False(t, alreadyDone)
+	// 5 CNY / 7 CNY per historical USD unit, rounded to the wallet integer.
+	assert.Equal(t, 357143, getUserQuotaForPaymentGuardTest(t, user.Id))
+
+	alreadyDone, err = RechargeEpay(order.TradeNo, "wxpay", "127.0.0.1")
+	require.NoError(t, err)
+	assert.True(t, alreadyDone)
+	assert.Equal(t, 357143, getUserQuotaForPaymentGuardTest(t, user.Id))
 }
 
 func TestRechargeEpayKeepsRedisAndDatabaseCreditInSync(t *testing.T) {

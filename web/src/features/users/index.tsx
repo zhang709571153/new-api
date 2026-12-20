@@ -16,9 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
+import { AffiliateLedgerDialog } from '@/features/affiliate'
 
 import { UsersDeleteDialog } from './components/users-delete-dialog'
 import { UsersMutateDrawer } from './components/users-mutate-drawer'
@@ -29,13 +31,16 @@ import { UsersTable } from './components/users-table'
 function UsersContent() {
   const { t } = useTranslation()
   const { open, setOpen, currentRow } = useUsers()
+  const [affiliateLedgerOpen, setAffiliateLedgerOpen] = useState(false)
 
   return (
     <>
       <SectionPageLayout fixedContent>
         <SectionPageLayout.Title>{t('Users')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <UsersPrimaryButtons />
+          <UsersPrimaryButtons
+            onOpenAffiliateLedger={() => setAffiliateLedgerOpen(true)}
+          />
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <UsersTable />
@@ -48,6 +53,11 @@ function UsersContent() {
         currentRow={open === 'update' ? currentRow || undefined : undefined}
       />
       <UsersDeleteDialog />
+      <AffiliateLedgerDialog
+        open={affiliateLedgerOpen}
+        onOpenChange={setAffiliateLedgerOpen}
+        admin
+      />
     </>
   )
 }

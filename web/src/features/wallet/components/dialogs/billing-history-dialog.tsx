@@ -46,14 +46,17 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getSelfSubscriptionOrders } from '@/features/subscriptions/api'
+import {
+  getAdminSubscriptionOrders,
+  getSelfSubscriptionOrders,
+} from '@/features/subscriptions/api'
 import {
   formatPlanPrice,
   normalizePlanFundingScope,
 } from '@/features/subscriptions/lib'
 import type { SubscriptionSelfOrder } from '@/features/subscriptions/types'
-import { formatCurrencyFromUSD } from '@/lib/currency'
-import { formatNumber, formatQuota } from '@/lib/format'
+import { formatCurrencyFromUSD, formatLocalCurrencyAmount } from '@/lib/currency'
+import { formatQuota } from '@/lib/format'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import { useBillingHistory } from '../../hooks/use-billing-history'
@@ -101,7 +104,9 @@ export function BillingHistoryDialog(props: BillingHistoryDialogProps) {
     setSubLoading(true)
     setSubError(null)
     try {
-      const orders = await getSelfSubscriptionOrders()
+      const orders = isAdmin
+        ? await getAdminSubscriptionOrders()
+        : await getSelfSubscriptionOrders()
       setSubOrders(orders)
     } catch (error) {
       setSubError(getServerErrorMessage(error, t('Failed to load orders')))
@@ -109,7 +114,7 @@ export function BillingHistoryDialog(props: BillingHistoryDialogProps) {
     } finally {
       setSubLoading(false)
     }
-  }, [t])
+  }, [isAdmin, t])
 
   useEffect(() => {
     if (!props.open || orderTab !== 'subscription') return
@@ -118,7 +123,9 @@ export function BillingHistoryDialog(props: BillingHistoryDialogProps) {
       setSubLoading(true)
       setSubError(null)
       try {
-        const orders = await getSelfSubscriptionOrders()
+        const orders = isAdmin
+          ? await getAdminSubscriptionOrders()
+          : await getSelfSubscriptionOrders()
         if (active) {
           setSubOrders(orders)
         }
@@ -137,7 +144,7 @@ export function BillingHistoryDialog(props: BillingHistoryDialogProps) {
     return () => {
       active = false
     }
-  }, [props.open, orderTab, t])
+  }, [isAdmin, props.open, orderTab, t])
 
   const handleDialogOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
@@ -352,11 +359,17 @@ export function BillingHistoryDialog(props: BillingHistoryDialogProps) {
                                 {t('Amount')}
                               </Label>
                               <div className='text-sm font-semibold'>
-                                {formatCurrencyFromUSD(record.amount, {
-                                  digitsLarge: 2,
-                                  digitsSmall: 2,
-                                  abbreviate: false,
-                                })}
+                                {record.currency?.toUpperCase() === 'CNY'
+                                  ? formatLocalCurrencyAmount(record.amount, {
+                                      digitsLarge: 2,
+                                      digitsSmall: 2,
+                                      abbreviate: false,
+                                    })
+                                  : formatCurrencyFromUSD(record.amount, {
+                                      digitsLarge: 2,
+                                      digitsSmall: 2,
+                                      abbreviate: false,
+                                    })}
                               </div>
                             </div>
                             <div className='space-y-1'>
@@ -364,7 +377,11 @@ export function BillingHistoryDialog(props: BillingHistoryDialogProps) {
                                 {t('Payment')}
                               </Label>
                               <div className='text-sm font-semibold text-red-600'>
-                                {formatNumber(record.money)}
+                                {formatLocalCurrencyAmount(record.money, {
+                                  digitsLarge: 2,
+                                  digitsSmall: 2,
+                                  abbreviate: false,
+                                })}
                               </div>
                             </div>
                           </div>

@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -11,21 +12,25 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const userCacheSchemaVersion = 2
+const userCacheSchemaVersion = 3
 
 type UserBase struct {
-	Id             int    `json:"id"`
-	Group          string `json:"group"`
-	Email          string `json:"email"`
-	Quota          int    `json:"quota"`
-	Status         int    `json:"status"`
-	Role           int    `json:"role"`
-	Username       string `json:"username"`
-	Setting        string `json:"setting"`
-	AuthVersion    int64  `json:"-"`
-	CacheSchema    int    `json:"-"`
-	CacheExpiresAt int64  `json:"-"`
-	CacheMAC       string `json:"-"`
+	Id                   int    `json:"id"`
+	Group                string `json:"group"`
+	Email                string `json:"email"`
+	Quota                int    `json:"quota"`
+	Concurrency          int    `json:"concurrency"`
+	RpmLimit             int    `json:"rpm_limit"`
+	Status               int    `json:"status"`
+	Role                 int    `json:"role"`
+	Username             string `json:"username"`
+	Setting              string `json:"setting"`
+	RestrictPublicGroups bool   `json:"restrict_public_groups"`
+	AllowedGroups        string `json:"allowed_groups"`
+	AuthVersion          int64  `json:"-"`
+	CacheSchema          int    `json:"-"`
+	CacheExpiresAt       int64  `json:"-"`
+	CacheMAC             string `json:"-"`
 }
 
 func (user UserBase) cacheMAC() (string, error) {
@@ -44,7 +49,32 @@ func (user *UserBase) WriteContext(c *gin.Context) {
 	common.SetContextKey(c, constant.ContextKeyUserStatus, user.Status)
 	common.SetContextKey(c, constant.ContextKeyUserEmail, user.Email)
 	common.SetContextKey(c, constant.ContextKeyUserName, user.Username)
+	common.SetContextKey(c, constant.ContextKeyUserConcurrency, user.Concurrency)
+	common.SetContextKey(c, constant.ContextKeyUserRpmLimit, user.RpmLimit)
 	common.SetContextKey(c, constant.ContextKeyUserSetting, user.GetSetting())
+}
+
+// IsGroupAllowed applies the legacy restrict_public_groups contract using the
+// canonical names stored by the migration. An empty allowlist is intentionally
+// restrictive when the flag is enabled, preserving the old fail-closed policy.
+func (user *UserBase) IsGroupAllowed(group string) bool {
+	if user == nil || !user.RestrictPublicGroups {
+		return true
+	}
+	want := strings.ToLower(strings.TrimSpace(group))
+	if want == "" || want == "auto" {
+		return true
+	}
+	var allowed []string
+	if user.AllowedGroups == "" || common.Unmarshal([]byte(user.AllowedGroups), &allowed) != nil {
+		return false
+	}
+	for _, candidate := range allowed {
+		if strings.EqualFold(strings.TrimSpace(candidate), want) {
+			return true
+		}
+	}
+	return false
 }
 
 func (user *UserBase) GetSetting() dto.UserSetting {

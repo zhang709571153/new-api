@@ -820,6 +820,17 @@ export function buildContentRequest(ctx) {
   if (!fileID) {
     const url = h3ArtifactURL(ctx);
     if (!url) throw new Error("artifact_not_found");
+    // A type-60 New API upstream already owns the task artifact. Keep the
+    // downstream request on that gateway so its native artifact presenter can
+    // fetch MiniMax's signed URL. Legacy MiniMax channels still use the
+    // credentialless signed URL below.
+    if (viaGateway(ctx)) {
+      return {
+        url: ctx.baseUrl + "/v1/tasks/" + encodeURIComponent(ctx.upstreamTaskId) + "/artifacts/video/content",
+        method: ctx.clientRequest.method,
+        headers: { Authorization: "Bearer " + ctx.apiKey },
+      };
+    }
     return { url: url, method: ctx.clientRequest.method, credentialless: true };
   }
   // The gateway resolves its MiniMax file itself and serves the video as the

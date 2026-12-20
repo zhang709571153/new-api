@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -165,4 +166,37 @@ func TestTokenAuthAndReadOnlySupport64HexHyphenatedAndChannelPinnedKeys(t *testi
 	router.ServeHTTP(recPin, reqPin)
 	require.Equal(t, http.StatusOK, recPin.Code)
 	assert.Contains(t, recPin.Body.String(), `"pin_id":77`)
+}
+
+func TestWorkspaceMemberKeyCanReachVideoTaskAndResponseRoutes(t *testing.T) {
+	setupSub2APITokenAuthTest(t)
+	owner := &model.User{Username: "workspace-owner", Password: "placeholder", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", Quota: 1_000_000, AffCode: "aff-owner"}
+	member := &model.User{Username: "workspace-member", Password: "placeholder", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", Quota: 1_000_000, AffCode: "aff-member"}
+	require.NoError(t, model.DB.Create(owner).Error)
+	require.NoError(t, model.DB.Create(member).Error)
+	team := &model.WorkspaceTeam{OwnerUserID: owner.Id, Name: "media-team", SeatLimit: 5}
+	require.NoError(t, model.DB.Create(team).Error)
+	token := &model.Token{UserId: owner.Id, WorkspaceUserID: member.Id, Key: "workspace-member-media-key", Name: "member", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: false}
+	require.NoError(t, model.DB.Create(token).Error)
+	require.NoError(t, model.DB.Create(&model.WorkspaceMember{UserID: member.Id, TeamID: team.ID, TokenID: token.Id, Status: common.UserStatusEnabled, WeeklyQuotaLimit: 1_000_000}).Error)
+
+	router := gin.New()
+	accept := func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"user_id": c.GetInt("id"), "workspace_user_id": c.GetInt("workspace_user_id")})
+	}
+	router.POST("/v1/videos", TokenAuth(), accept)
+	router.POST("/v1/tasks/:key", TokenAuth(), accept)
+	router.GET("/v1/responses/:response_id", TokenAuth(), accept)
+
+	for _, path := range []string{"/v1/videos", "/v1/tasks/video", "/v1/responses/resp_video"} {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, path, nil)
+		if strings.HasPrefix(path, "/v1/responses/") {
+			request = httptest.NewRequest(http.MethodGet, path, nil)
+		}
+		request.Header.Set("Authorization", "Bearer "+token.Key)
+		router.ServeHTTP(recorder, request)
+		require.Equal(t, http.StatusOK, recorder.Code, path)
+		assert.Contains(t, recorder.Body.String(), `"workspace_user_id":`+fmt.Sprint(member.Id), path)
+	}
 }

@@ -176,6 +176,7 @@ describe('RealYu workspace overview 4-row layout', () => {
   })
 
   it('shows RMB balance, spending, and Chinese compact token units (79.89亿) without USD labels', async () => {
+    const user = userEvent.setup()
     const resource = await import('@/i18n/locales/zh.json')
     i18next.addResourceBundle('zhCN', 'translation', resource.translation)
     await i18next.changeLanguage('zhCN')
@@ -194,9 +195,13 @@ describe('RealYu workspace overview 4-row layout', () => {
       '¥87.5'
     )
     expect(screen.getByTestId('workbench-actual-spending')).toHaveTextContent(
-      '¥8.75'
+      '¥1.25'
     )
     expect(screen.getByTestId('workbench-tokens')).toHaveTextContent('79.89亿')
+    await user.click(screen.getByRole('button', { name: '今日' }))
+    expect(screen.getByTestId('workbench-actual-spending')).toHaveTextContent(
+      '¥0.5'
+    )
     expect(screen.queryByText(/美元|\(USD\)/)).not.toBeInTheDocument()
   })
 

@@ -24,10 +24,6 @@ type SubscriptionEpayPayRequest struct {
 }
 
 func SubscriptionRequestEpay(c *gin.Context) {
-	if !requirePaymentCompliance(c) {
-		return
-	}
-
 	var req SubscriptionEpayPayRequest
 	if err := c.ShouldBindJSON(&req); err != nil || req.PlanId <= 0 {
 		common.ApiErrorT(c, "Invalid parameters")
@@ -149,7 +145,7 @@ func SubscriptionEpayNotify(c *gin.Context) {
 		return
 	}
 	if !epayCallbackPartnerMatches(client, params) {
-		logger.LogWarn(c.Request.Context(), common.LogText("Epay webhook partner id mismatch path=%q client_ip=%s callback_pid=%q", c.Request.RequestURI, c.ClientIP(), params["pid"]))
+		logger.LogWarn(c.Request.Context(), common.LogText("Epay webhook partner id mismatch path=%q client_ip=%s callback_pid=%q", c.Request.URL.Path, c.ClientIP(), params["pid"]))
 		_, _ = c.Writer.Write([]byte("fail"))
 		return
 	}
@@ -158,11 +154,29 @@ func SubscriptionEpayNotify(c *gin.Context) {
 		_, _ = c.Writer.Write([]byte("fail"))
 		return
 	}
+	actualPaymentMethod := verifyInfo.Type
+	if isZPayCompatibilityMode() {
+		zpayBase, zpayErr := zpayAPIBase()
+		if zpayErr == nil {
+			var queried *zpayQueryResult
+			queried, zpayErr = verifyZPayPaid(c.Request.Context(), params, zpayBase)
+			if zpayErr == nil {
+				zpayErr = validateZPaySubscriptionOrder(verifyInfo.ServiceTradeNo, queried)
+			}
+			if zpayErr == nil {
+				actualPaymentMethod = zpayMethod(zpayBase, verifyInfo.Type)
+			}
+		}
+		if zpayErr != nil {
+			_, _ = c.Writer.Write([]byte("fail"))
+			return
+		}
+	}
 
 	LockOrder(verifyInfo.ServiceTradeNo)
 	defer UnlockOrder(verifyInfo.ServiceTradeNo)
 
-	if err := model.CompleteSubscriptionOrder(verifyInfo.ServiceTradeNo, common.GetJsonString(verifyInfo), model.PaymentProviderEpay, verifyInfo.Type); err != nil {
+	if err := model.CompleteSubscriptionOrder(verifyInfo.ServiceTradeNo, common.GetJsonString(verifyInfo), model.PaymentProviderEpay, actualPaymentMethod); err != nil {
 		_, _ = c.Writer.Write([]byte("fail"))
 		return
 	}
@@ -209,14 +223,32 @@ func SubscriptionEpayReturn(c *gin.Context) {
 		return
 	}
 	if !epayCallbackPartnerMatches(client, params) {
-		logger.LogWarn(c.Request.Context(), common.LogText("Epay webhook partner id mismatch path=%q client_ip=%s callback_pid=%q", c.Request.RequestURI, c.ClientIP(), params["pid"]))
+		logger.LogWarn(c.Request.Context(), common.LogText("Epay webhook partner id mismatch path=%q client_ip=%s callback_pid=%q", c.Request.URL.Path, c.ClientIP(), params["pid"]))
 		c.Redirect(http.StatusFound, paymentReturnPath("/wallet?pay=fail"))
 		return
 	}
 	if verifyInfo.TradeStatus == epay.StatusTradeSuccess {
+		actualPaymentMethod := verifyInfo.Type
+		if isZPayCompatibilityMode() {
+			zpayBase, zpayErr := zpayAPIBase()
+			if zpayErr == nil {
+				var queried *zpayQueryResult
+				queried, zpayErr = verifyZPayPaid(c.Request.Context(), params, zpayBase)
+				if zpayErr == nil {
+					zpayErr = validateZPaySubscriptionOrder(verifyInfo.ServiceTradeNo, queried)
+				}
+				if zpayErr == nil {
+					actualPaymentMethod = zpayMethod(zpayBase, verifyInfo.Type)
+				}
+			}
+			if zpayErr != nil {
+				c.Redirect(http.StatusFound, paymentReturnPath("/wallet?pay=fail"))
+				return
+			}
+		}
 		LockOrder(verifyInfo.ServiceTradeNo)
 		defer UnlockOrder(verifyInfo.ServiceTradeNo)
-		if err := model.CompleteSubscriptionOrder(verifyInfo.ServiceTradeNo, common.GetJsonString(verifyInfo), model.PaymentProviderEpay, verifyInfo.Type); err != nil {
+		if err := model.CompleteSubscriptionOrder(verifyInfo.ServiceTradeNo, common.GetJsonString(verifyInfo), model.PaymentProviderEpay, actualPaymentMethod); err != nil {
 			c.Redirect(http.StatusFound, paymentReturnPath("/wallet?pay=fail"))
 			return
 		}

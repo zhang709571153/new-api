@@ -191,8 +191,9 @@ func TestVertexAIResponsesProtocol(t *testing.T) {
 		assert.NotContains(t, text, "<video")
 		metadata, ok := response["metadata"].(map[string]string)
 		require.True(t, ok)
-		assert.Equal(t, "vertex", metadata["vendor"])
-		assert.Equal(t, "native_videos", metadata["artifact_mode"])
+		assert.Equal(t, "completed", metadata["task_status"])
+		assert.NotContains(t, metadata, "vendor")
+		assert.NotContains(t, metadata, "artifact_mode")
 	})
 }
 

@@ -94,7 +94,13 @@ func (a *Adaptor) ConvertRerankRequest(c *gin.Context, relayMode int, request dt
 }
 
 func (a *Adaptor) ConvertAudioRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.AudioRequest) (io.Reader, error) {
-	return nil, errors.New("endpoint not supported")
+	// A NewAPI channel is an OpenAI-compatible gateway.  Keep the audio
+	// request body semantics identical to the native OpenAI adaptor so a
+	// gateway channel can serve /v1/audio/speech and multipart transcription /
+	// translation requests as well as chat and image endpoints.  The upstream
+	// NewAPI instance may still reject a model that it does not expose, but the
+	// relay must not fail before forwarding a valid audio request.
+	return a.openaiAdaptor.ConvertAudioRequest(c, info, request)
 }
 
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {

@@ -55,6 +55,35 @@ func setupRelayChannelDB(t *testing.T) *gorm.DB {
 	return database
 }
 
+func TestPinOriginTaskPluginContextForNativeTaskChannel(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos/origin/remix", nil)
+	channel := &model.Channel{Type: constant.ChannelTypeNewAPI}
+	channel.SetSetting(kitdto.ChannelSettings{TaskPluginKey: " realyu-video "})
+
+	pinOriginTaskPluginContext(c, channel)
+
+	assert.Equal(t, "realyu-video", c.GetString("expected_task_plugin_key"))
+	assert.Equal(t, "realyu-video", c.GetString("task_plugin_key"))
+	assert.Equal(t, "realyu-video", c.GetString("platform"))
+	constraints := service.GetChannelConstraints(c)
+	require.NotEmpty(t, constraints.Filters)
+	assert.Equal(t, "realyu-video", constraints.Filters[len(constraints.Filters)-1].TaskPluginKey)
+}
+
+func TestPinOriginTaskPluginContextPreservesExistingPluginPin(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos/origin/remix", nil)
+	c.Set("expected_task_plugin_key", "already-pinned")
+	channel := &model.Channel{Type: constant.ChannelTypeNewAPI}
+	channel.SetSetting(kitdto.ChannelSettings{TaskPluginKey: "realyu-video"})
+
+	pinOriginTaskPluginContext(c, channel)
+
+	assert.Equal(t, "already-pinned", c.GetString("expected_task_plugin_key"))
+	assert.Empty(t, c.GetString("task_plugin_key"))
+}
+
 func TestRealtimeFetchAppliesChannelHeaderOverrides(t *testing.T) {
 	database := setupRelayChannelDB(t)
 	service.InitHttpClient()

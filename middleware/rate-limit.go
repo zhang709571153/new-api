@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
@@ -261,6 +262,39 @@ func UserCriticalRateLimit(scope string) func(c *gin.Context) {
 // login/password-protection bucket.
 func WorkspaceWriteRateLimit() func(c *gin.Context) {
 	return userRateLimitFactory(60, 60, "workspace-write")
+}
+
+// UserRPMRateLimit applies the legacy users.rpm_limit field to authenticated
+// model calls. The limit is intentionally dynamic because it is loaded from
+// the user auth cache, and a zero value keeps NewAPI's existing group/global
+// limiter behavior unchanged.
+func UserRPMRateLimit() func(c *gin.Context) {
+	return func(c *gin.Context) {
+		maxRequestNum := common.GetContextKeyInt(c, constant.ContextKeyUserRpmLimit)
+		if maxRequestNum <= 0 {
+			c.Next()
+			return
+		}
+		userID := c.GetInt("workspace_user_id")
+		if userID <= 0 {
+			userID = c.GetInt("id")
+		}
+		if userID <= 0 {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		const duration = int64(60)
+		const mark = "legacy-rpm"
+		if common.RedisEnabled {
+			userRedisRateLimiter(c, maxRequestNum, duration, redisUserRateLimitKey(mark, userID))
+			return
+		}
+		inMemoryRateLimiter.Init(common.RateLimitKeyExpirationDuration)
+		key := fmt.Sprintf("%s:user:%d", mark, userID)
+		if !inMemoryRateLimiter.Request(key, maxRequestNum, duration) {
+			writeRateLimited(c, duration)
+		}
+	}
 }
 
 func DownloadRateLimit() func(c *gin.Context) {

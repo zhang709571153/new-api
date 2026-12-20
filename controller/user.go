@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -17,7 +18,6 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
-	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -224,7 +224,11 @@ func writeLoginResponse(c *gin.Context, user *model.User, bundle *service.AuthBu
 }
 
 // Read the registration and email requirements together so a settings change
-// cannot make a single request skip verification and still bind an email.
+// cannot disable registration halfway through one request.  The DC9
+// Sub2API-compatible username flow always asks for a contact email, while the
+// verification code remains an opt-in compatibility path for older clients
+// that still submit one.  New registrations can therefore enter an email
+// without being blocked on an email delivery round trip.
 func passwordRegistrationPolicy() (requireEmail bool, err error) {
 	common.OptionMapRWMutex.RLock()
 	defer common.OptionMapRWMutex.RUnlock()
@@ -235,6 +239,65 @@ func passwordRegistrationPolicy() (requireEmail bool, err error) {
 		return false, common.NewMessage("Password registration has been disabled by administrator, please use third-party account verification")
 	}
 	return common.EmailVerificationEnabled, nil
+}
+
+func normalizeRegistrationEmail(email string) (string, error) {
+	normalized := model.NormalizeEmail(email)
+	if normalized == "" {
+		return "", nil
+	}
+	if len(normalized) > 255 {
+		return "", fmt.Errorf("email is too long")
+	}
+	address, err := mail.ParseAddress(normalized)
+	if err != nil || address.Address != normalized {
+		return "", fmt.Errorf("email is invalid")
+	}
+	return normalized, nil
+}
+
+// registrationSiteFromRequest records the server-observed host used for
+// password registration. It intentionally ignores X-Forwarded-Host so a
+// client cannot choose another site by sending a header.
+func registrationSiteFromRequest(c *gin.Context) string {
+	host := strings.TrimSpace(c.Request.Host)
+	if host == "" {
+		return ""
+	}
+	if parsed, err := url.Parse("//" + host); err == nil {
+		if hostname := strings.TrimSpace(parsed.Hostname()); hostname != "" {
+			return strings.TrimSuffix(strings.ToLower(hostname), ".")
+		}
+	}
+	return strings.TrimSuffix(strings.ToLower(host), ".")
+}
+
+// pricingSiteFromRegistrationSite keeps the historical IPLK price catalog
+// attached to registrations made through its public host. Other hosts use the
+// main catalog unless an administrator imports an explicit legacy value.
+func pricingSiteFromRegistrationSite(registrationSite string) string {
+	site := strings.ToLower(strings.TrimSpace(registrationSite))
+	if strings.HasPrefix(site, "iplk.") || strings.HasPrefix(site, "iplk-") || strings.Contains(site, ".iplk.") {
+		return "iplk"
+	}
+	return "main"
+}
+
+func normalizePricingSite(value string) (string, error) {
+	site := strings.ToLower(strings.TrimSpace(value))
+	if site == "" {
+		return "main", nil
+	}
+	if len(site) > 32 {
+		return "", fmt.Errorf("pricing_site is too long")
+	}
+	for _, r := range site {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			continue
+		}
+		return "", fmt.Errorf("pricing_site contains an invalid character")
+	}
+	return site, nil
 }
 
 func Register(c *gin.Context) {
@@ -249,7 +312,13 @@ func Register(c *gin.Context) {
 		return
 	}
 	user.Username = strings.TrimSpace(user.Username)
-	user.Email = model.NormalizeEmail(user.Email)
+	user.DisplayName = strings.TrimSpace(user.DisplayName)
+	user.AffCode = strings.TrimSpace(user.AffCode)
+	user.Email, err = normalizeRegistrationEmail(user.Email)
+	if err != nil {
+		common.ApiErrorT(c, "Invalid input {{error}}", map[string]any{"error": err.Error()})
+		return
+	}
 	if user.Username == "" {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
@@ -258,9 +327,16 @@ func Register(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid input {{error}}", map[string]any{"error": err.Error()})
 		return
 	}
-	verifiedEmail := ""
-	if requireEmail {
-		if user.Email == "" || user.VerificationCode == "" {
+	if user.Email == "" {
+		common.ApiErrorT(c, "Email is required")
+		return
+	}
+	// The current Sub2API username flow stores the contact email without
+	// requiring a code.  Keep accepting a submitted code so existing clients
+	// can complete the older verified flow during the migration window.
+	verifyEmail := requireEmail && user.VerificationCode != ""
+	if verifyEmail {
+		if user.Email == "" {
 			common.ApiErrorT(c, "Email verification is enabled, please enter email address and verification code")
 			return
 		}
@@ -268,6 +344,8 @@ func Register(c *gin.Context) {
 			common.ApiErrorT(c, "Verification code is incorrect or has expired")
 			return
 		}
+	}
+	if user.Email != "" {
 		if err := model.EnsureEmailAvailable(user.Email, 0); err != nil {
 			if errors.Is(err, model.ErrEmailAlreadyTaken) {
 				common.ApiErrorT(c, "Email address is already in use")
@@ -276,9 +354,8 @@ func Register(c *gin.Context) {
 			common.ApiErrorT(c, "Database error, please contact the administrator")
 			return
 		}
-		verifiedEmail = user.Email
 	}
-	exist, err := model.CheckUserExistOrDeleted(user.Username, verifiedEmail)
+	exist, err := model.CheckUserExistOrDeleted(user.Username, user.Email)
 	if err != nil {
 		common.ApiErrorT(c, "Database error, please contact the administrator")
 		common.SysLog(common.LogText("CheckUserExistOrDeleted error: %v", err))
@@ -289,19 +366,27 @@ func Register(c *gin.Context) {
 		return
 	}
 	// Allow correcting a taken username, then claim the code atomically before insertion.
-	if requireEmail && !common.ConsumeCodeWithKey(verifiedEmail, user.VerificationCode, common.EmailVerificationPurpose) {
+	if verifyEmail && !common.ConsumeCodeWithKey(user.Email, user.VerificationCode, common.EmailVerificationPurpose) {
 		common.ApiErrorT(c, "Verification code is incorrect or has expired")
 		return
 	}
 	affCode := user.AffCode // this code is the inviter's code, not the user's own code
 	inviterId, _ := model.GetUserIdByAffCode(affCode)
+	displayName := user.DisplayName
+	if displayName == "" {
+		displayName = user.Username
+	}
+	registrationSite := registrationSiteFromRequest(c)
 	cleanUser := model.User{
-		Username:    user.Username,
-		Password:    user.Password,
-		Email:       verifiedEmail,
-		DisplayName: user.Username,
-		InviterId:   inviterId,
-		Role:        common.RoleCommonUser, // 明确设置角色为普通用户
+		Username:         user.Username,
+		Password:         user.Password,
+		Email:            user.Email,
+		DisplayName:      displayName,
+		SignupSource:     "realyu_username",
+		RegistrationSite: registrationSite,
+		PricingSite:      pricingSiteFromRegistrationSite(registrationSite),
+		InviterId:        inviterId,
+		Role:             common.RoleCommonUser, // 明确设置角色为普通用户
 	}
 	if err := cleanUser.Insert(inviterId); err != nil {
 		if errors.Is(err, model.ErrEmailAlreadyTaken) {
@@ -325,7 +410,7 @@ func Register(c *gin.Context) {
 func GetAllUsers(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
-	users, total, err := model.GetAllUsers(pageInfo, sortOptions)
+	users, total, err := model.GetAllUsersByRegistrationSite(pageInfo, c.Query("registration_site"), sortOptions)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -355,7 +440,7 @@ func SearchUsers(c *gin.Context) {
 	}
 	pageInfo := common.GetPageQuery(c)
 	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
-	users, total, err := model.SearchUsers(keyword, group, role, status, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), sortOptions)
+	users, total, err := model.SearchUsersByRegistrationSite(keyword, group, role, status, c.Query("registration_site"), pageInfo.GetStartIdx(), pageInfo.GetPageSize(), sortOptions)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -401,10 +486,6 @@ type TransferAffQuotaRequest struct {
 }
 
 func TransferAffQuota(c *gin.Context) {
-	if !requirePaymentCompliance(c) {
-		return
-	}
-
 	id := c.GetInt("id")
 	user, err := model.GetUserById(id, true)
 	if err != nil {
@@ -486,6 +567,8 @@ func buildSelfUserData(user *model.User) map[string]any {
 		"id":                user.Id,
 		"username":          user.Username,
 		"display_name":      user.DisplayName,
+		"pricing_site":      user.PricingSite,
+		"registration_site": user.RegistrationSite,
 		"has_password":      user.HasPassword,
 		"role":              user.Role,
 		"status":            user.Status,
@@ -502,6 +585,7 @@ func buildSelfUserData(user *model.User) map[string]any {
 		"aff_code":          user.AffCode,
 		"aff_count":         user.AffCount,
 		"aff_quota":         user.AffQuota,
+		"aff_frozen_quota":  user.AffFrozenQuota,
 		"aff_history_quota": user.AffHistoryQuota,
 		"inviter_id":        user.InviterId,
 		"linux_do_id":       user.LinuxDOId,
@@ -648,6 +732,7 @@ func UpdateUser(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
+	myRole := c.GetInt("role")
 	if err := common.Validate.StructExcept(&updatedUser, "Password"); err != nil {
 		common.ApiErrorT(c, "Invalid input {{error}}", map[string]any{"error": err.Error()})
 		return
@@ -657,12 +742,17 @@ func UpdateUser(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	// registration_site is assigned at registration or during the controlled
+	// migration import and cannot be rewritten through the generic admin update.
+	updatedUser.RegistrationSite = originUser.RegistrationSite
+	// pricing_site is an immutable price-catalog assignment. It is set during
+	// registration or controlled migration and cannot be rewritten here.
+	updatedUser.PricingSite = originUser.PricingSite
 	if updatedUser.Role != common.RoleGuestUser && updatedUser.Role != originUser.Role {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
 	updatedUser.Role = originUser.Role
-	myRole := c.GetInt("role")
 	if !canManageTargetRole(myRole, originUser.Role) {
 		common.ApiErrorT(c, "No permission to update users of same or higher permission level")
 		return
@@ -988,6 +1078,19 @@ func CreateUser(c *gin.Context) {
 	var user model.User
 	err := common.DecodeJson(c.Request.Body, &user)
 	user.Username = strings.TrimSpace(user.Username)
+	myRole := c.GetInt("role")
+	if myRole == common.RoleRootUser {
+		user.RegistrationSite = strings.TrimSpace(user.RegistrationSite)
+		var pricingErr error
+		user.PricingSite, pricingErr = normalizePricingSite(user.PricingSite)
+		if pricingErr != nil {
+			common.ApiErrorT(c, "Invalid input {{error}}", map[string]any{"error": pricingErr.Error()})
+			return
+		}
+	} else {
+		user.RegistrationSite = ""
+		user.PricingSite = "main"
+	}
 	if err != nil || user.Username == "" || user.Password == "" {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
@@ -1003,7 +1106,6 @@ func CreateUser(c *gin.Context) {
 	if user.DisplayName == "" {
 		user.DisplayName = user.Username
 	}
-	myRole := c.GetInt("role")
 	if user.Role >= myRole {
 		common.ApiErrorT(c, "Cannot create users with permission level equal to or higher than yourself")
 		return
@@ -1019,10 +1121,12 @@ func CreateUser(c *gin.Context) {
 	}
 	// Even for admin users, we cannot fully trust them!
 	cleanUser := model.User{
-		Username:    user.Username,
-		Password:    user.Password,
-		DisplayName: user.DisplayName,
-		Role:        user.Role, // 保持管理员设置的角色
+		Username:         user.Username,
+		Password:         user.Password,
+		DisplayName:      user.DisplayName,
+		PricingSite:      user.PricingSite,
+		RegistrationSite: user.RegistrationSite,
+		Role:             user.Role, // 保持管理员设置的角色
 	}
 	authzTouched := false
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
@@ -1273,11 +1377,6 @@ func getTopUpLock(userID int) *topUpTryLock {
 }
 
 func TopUp(c *gin.Context) {
-	if !operation_setting.IsPaymentComplianceConfirmed() {
-		common.ApiErrorT(c, "Payment, redemption, subscription, and invitation reward features are disabled. The administrator must confirm compliance terms before enabling them.")
-		return
-	}
-
 	id := c.GetInt("id")
 	lock := getTopUpLock(id)
 	if !lock.TryLock() {

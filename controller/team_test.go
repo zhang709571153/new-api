@@ -73,7 +73,7 @@ func TestWorkspaceProviderFlow(t *testing.T) {
 	})
 	r.GET("/dashboard/billing/subscription", middleware.TokenAuth(), GetSubscription)
 	r.GET("/dashboard/billing/usage", middleware.TokenAuth(), GetUsage)
-	r.GET("/v1/tasks/:key", middleware.TokenAuth(), func(c *gin.Context) { c.JSON(200, gin.H{"private_task": "must not reach member"}) })
+	r.GET("/v1/tasks/:key", middleware.TokenAuth(), GetTask)
 	call := func(method, path, credential, body string) (*httptest.ResponseRecorder, map[string]any) {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -170,9 +170,28 @@ func TestWorkspaceProviderFlow(t *testing.T) {
 	require.Equal(t, 200, response.Code, response.Body.String())
 	assert.EqualValues(t, owner, identity["user_id"], "billing remains on the owner wallet")
 	assert.EqualValues(t, member, identity["workspace_user_id"], "concurrency belongs to the real member")
+	// Team members may use media and task APIs. Retrieval is still scoped to the
+	// submitting member, so a task created by another workspace member remains
+	// invisible even though the shared key is accepted by TokenAuth.
+	require.NoError(t, model.DB.Create(&model.Task{
+		TaskID:          "member-task",
+		UserId:          owner,
+		WorkspaceUserId: member,
+		Status:          model.TaskStatusSuccess,
+		CreatedAt:       common.GetTimestamp(),
+	}).Error)
+	require.NoError(t, model.DB.Create(&model.Task{
+		TaskID:          "another-member-task",
+		UserId:          owner,
+		WorkspaceUserId: stranger,
+		Status:          model.TaskStatusSuccess,
+		CreatedAt:       common.GetTimestamp(),
+	}).Error)
+	response, _ = call("GET", "/v1/tasks/member-task", memberKey, "")
+	assert.Equal(t, 200, response.Code, "member keys can reach their own task history")
 	response, _ = call("GET", "/v1/tasks/another-member-task", memberKey, "")
-	assert.Equal(t, 403, response.Code, "member keys cannot reach billing-user-scoped task history")
-	assert.NotContains(t, response.Body.String(), "private_task")
+	assert.Equal(t, 404, response.Code, "member keys cannot reach another member's task history")
+	assert.NotContains(t, response.Body.String(), "another-member-task")
 	memberToken, err := model.GetWorkspaceKey(member, false)
 	require.NoError(t, err)
 	assert.False(t, memberToken.UnlimitedQuota)
@@ -443,7 +462,7 @@ func setupTeamDatabase(t *testing.T) {
 	for range 2 {
 		require.NoError(t, model.DB.AutoMigrate(&model.Option{}, &model.UserAccessToken{}))
 		require.NoError(t, model.DB.AutoMigrate(&model.SubscriptionPlan{}, &model.SubscriptionOrder{}, &model.UserSubscription{}, &model.SubscriptionPreConsumeRecord{}, &model.TopUp{}))
-		require.NoError(t, model.DB.AutoMigrate(&model.User{}, &model.Token{}, &model.UserSession{}, &model.AuthzRole{}, &model.CasbinRule{}, &model.Channel{}, &model.Ability{}, &model.WorkspaceTeam{}, &model.WorkspaceMember{}, &model.WorkspaceInvite{}, &model.WorkspacePersonalKey{}, &model.WorkspaceUsageAttribution{}))
+		require.NoError(t, model.DB.AutoMigrate(&model.User{}, &model.Token{}, &model.UserSession{}, &model.AuthzRole{}, &model.CasbinRule{}, &model.Channel{}, &model.Ability{}, &model.Task{}, &model.WorkspaceTeam{}, &model.WorkspaceMember{}, &model.WorkspaceInvite{}, &model.WorkspacePersonalKey{}, &model.WorkspaceUsageAttribution{}))
 		require.NoError(t, model.LOG_DB.AutoMigrate(&model.Log{}, &model.AuditLog{}))
 		require.NoError(t, authz.Init(model.DB))
 	}
@@ -616,7 +635,6 @@ func signEpayTestParams(params map[string]string, secret string) string {
 
 func TestTeamSubscriptionPurchaseSeatsAndLifecycle(t *testing.T) {
 	setupTeamDatabase(t)
-	confirmPaymentComplianceForTest(t)
 
 	oldSecret := common.CryptoSecret
 	oldRate, oldPrice := operation_setting.USDExchangeRate, operation_setting.Price

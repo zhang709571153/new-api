@@ -154,7 +154,6 @@ func TestWorkspaceSubscriptionBudgets(t *testing.T) {
 
 func TestWorkspaceThreeTierFundingAndAttribution(t *testing.T) {
 	setupTeamDatabase(t)
-	confirmPaymentComplianceForTest(t)
 
 	oldBatch, oldLogConsume := common.BatchUpdateEnabled, common.LogConsumeEnabled
 	common.BatchUpdateEnabled = false

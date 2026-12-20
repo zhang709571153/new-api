@@ -141,6 +141,17 @@ export function useUsersColumns(): ColumnDef<User>[] {
         meta: { mobileTitle: true },
       },
       {
+        accessorKey: 'registration_site',
+        header: t('Registration Site'),
+        cell: ({ row }) => (
+          <LongText className='max-w-[180px] text-sm'>
+            {row.original.registration_site || '—'}
+          </LongText>
+        ),
+        size: 190,
+        meta: { mobileHidden: true },
+      },
+      {
         accessorKey: 'status',
         header: t('Status'),
         cell: ({ row }) => {
@@ -241,10 +252,16 @@ export function useUsersColumns(): ColumnDef<User>[] {
         cell: ({ row }) => {
           const user = row.original
           const affCount = user.aff_count || 0
+          const affFrozenQuota = user.aff_frozen_quota || 0
           const affHistoryQuota = user.aff_history_quota || 0
           const inviterId = user.inviter_id || 0
 
-          if (affCount === 0 && affHistoryQuota === 0 && inviterId === 0) {
+          if (
+            affCount === 0 &&
+            affFrozenQuota === 0 &&
+            affHistoryQuota === 0 &&
+            inviterId === 0
+          ) {
             return <span className='text-muted-foreground text-sm'>—</span>
           }
 
@@ -260,6 +277,11 @@ export function useUsersColumns(): ColumnDef<User>[] {
                   <span className='tabular-nums'>
                     {formatQuota(affHistoryQuota)}
                   </span>
+                </LongText>
+              )}
+              {affFrozenQuota > 0 && (
+                <LongText>
+                  {t('Frozen')}: {formatQuota(affFrozenQuota)}
                 </LongText>
               )}
               {inviterId > 0 && (

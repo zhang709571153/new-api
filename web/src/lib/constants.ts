@@ -20,10 +20,15 @@ For commercial licensing, please contact support@quantumnous.com
  * Application-wide constants
  */
 
-// System Configuration Defaults
-export const DEFAULT_SYSTEM_NAME = 'Realyu API'
-export const DEFAULT_LOGO = '/brand/realyu-wordmark.png?v=20260924-2'
-export const DEFAULT_FAVICON = '/brand/favicon.ico'
+// System Configuration Defaults. Resolve these from the current mirror host so
+// the first render already uses the site's original identity before /api/status
+// completes.
+import { getSiteBrand } from './site-brand'
+
+const DEFAULT_SITE_BRAND = getSiteBrand()
+export const DEFAULT_SYSTEM_NAME = DEFAULT_SITE_BRAND.name
+export const DEFAULT_LOGO = DEFAULT_SITE_BRAND.logo
+export const DEFAULT_FAVICON = DEFAULT_SITE_BRAND.favicon
 
 // LocalStorage Keys
 export const STORAGE_KEYS = {

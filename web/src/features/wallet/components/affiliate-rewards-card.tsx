@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Share2 } from 'lucide-react'
+import { History, Share2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
@@ -33,7 +33,7 @@ interface AffiliateRewardsCardProps {
   user: UserWalletData | null
   affiliateLink: string
   onTransfer: () => void
-  complianceConfirmed?: boolean
+  onViewLedger?: () => void
   loading?: boolean
 }
 
@@ -41,7 +41,7 @@ export function AffiliateRewardsCard({
   user,
   affiliateLink,
   onTransfer,
-  complianceConfirmed = true,
+  onViewLedger,
   loading,
 }: AffiliateRewardsCardProps) {
   const { t } = useTranslation()
@@ -60,7 +60,9 @@ export function AffiliateRewardsCard({
     )
   }
 
-  const hasRewards = (user?.aff_quota ?? 0) > 0
+  const availableRewards = user?.aff_quota ?? 0
+  const frozenRewards = user?.aff_frozen_quota ?? 0
+  const hasRewards = availableRewards > 0
 
   return (
     <Card data-card-hover='false' className='bg-muted/20 py-0'>
@@ -81,9 +83,10 @@ export function AffiliateRewardsCard({
           </div>
         </div>
 
-        <div className='grid grid-cols-3 gap-1.5 text-center'>
+        <div className='grid grid-cols-4 gap-1.5 text-center'>
           {[
-            [t('Pending'), formatQuota(user?.aff_quota ?? 0)],
+            [t('Available'), formatQuota(availableRewards)],
+            [t('Frozen'), formatQuota(frozenRewards)],
             [t('Total Earned'), formatQuota(user?.aff_history_quota ?? 0)],
             [t('Invites'), String(user?.aff_count ?? 0)],
           ].map(([label, value]) => (
@@ -115,21 +118,24 @@ export function AffiliateRewardsCard({
           {hasRewards && (
             <Button
               onClick={onTransfer}
-              disabled={!complianceConfirmed}
               className='h-9 shrink-0 px-3'
               size='sm'
             >
               {t('Transfer to Balance')}
             </Button>
           )}
+          {onViewLedger && (
+            <Button
+              onClick={onViewLedger}
+              variant='outline'
+              className='h-9 shrink-0 px-3'
+              size='sm'
+            >
+              <History className='size-4' />
+              {t('Ledger')}
+            </Button>
+          )}
         </div>
-        {!complianceConfirmed ? (
-          <p className='text-muted-foreground text-xs lg:col-span-3'>
-            {t(
-              'Referral reward transfer is disabled until the administrator confirms compliance terms.'
-            )}
-          </p>
-        ) : null}
       </CardContent>
     </Card>
   )

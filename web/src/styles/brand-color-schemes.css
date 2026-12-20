@@ -1,0 +1,82 @@
+/* Restored mirror-site palettes. The host mapping sets data-brand-site and
+ * data-color-scheme before React mounts, so the same bundle keeps each site's
+ * original visual identity. */
+
+html[data-brand-site='iplk'],
+html[data-brand-site='iplk-api'] {
+  --primary: oklch(0.62 0.18 252);
+  --primary-foreground: oklch(0.99 0.01 250);
+  --ring: oklch(0.7 0.16 205);
+  --accent: color-mix(in oklch, var(--primary) 16%, var(--background));
+  --sidebar-primary: oklch(0.68 0.16 245);
+  --sidebar-accent: color-mix(in oklch, var(--primary) 18%, var(--background));
+}
+
+html.dark[data-brand-site='iplk'],
+html.dark[data-brand-site='iplk-api'] {
+  --background: oklch(0.12 0.035 255);
+  --foreground: oklch(0.95 0.025 240);
+  --card: oklch(0.16 0.04 255);
+  --card-foreground: oklch(0.95 0.025 240);
+  --popover: oklch(0.17 0.045 255);
+  --popover-foreground: oklch(0.95 0.025 240);
+  --primary: oklch(0.75 0.14 220);
+  --primary-foreground: oklch(0.12 0.035 255);
+  --muted: oklch(0.2 0.045 255);
+  --muted-foreground: oklch(0.75 0.045 235);
+  --border: oklch(0.33 0.06 255);
+  --input: oklch(0.34 0.07 255);
+  --ring: oklch(0.78 0.12 205);
+  --sidebar: oklch(0.1 0.03 255);
+  --sidebar-accent: oklch(0.22 0.05 250);
+}
+
+html[data-brand-site='computebolt'] {
+  --primary: oklch(0.58 0.22 285);
+  --primary-foreground: oklch(0.99 0.01 285);
+  --ring: oklch(0.68 0.2 280);
+  --accent: color-mix(in oklch, var(--primary) 15%, var(--background));
+  --sidebar-primary: oklch(0.62 0.2 282);
+  --sidebar-accent: color-mix(in oklch, var(--primary) 16%, var(--background));
+}
+
+html.dark[data-brand-site='computebolt'] {
+  --background: oklch(0.12 0.045 285);
+  --foreground: oklch(0.95 0.025 275);
+  --card: oklch(0.16 0.055 282);
+  --card-foreground: oklch(0.95 0.025 275);
+  --popover: oklch(0.18 0.06 282);
+  --popover-foreground: oklch(0.95 0.025 275);
+  --primary: oklch(0.78 0.16 286);
+  --primary-foreground: oklch(0.13 0.04 285);
+  --muted: oklch(0.22 0.06 282);
+  --muted-foreground: oklch(0.77 0.06 275);
+  --border: oklch(0.34 0.09 282);
+  --input: oklch(0.36 0.1 282);
+  --ring: oklch(0.78 0.17 285);
+  --sidebar: oklch(0.1 0.04 285);
+  --sidebar-accent: oklch(0.23 0.07 282);
+}
+
+html[data-brand-site='iplk'] .realyu-home,
+html[data-brand-site='iplk-api'] .realyu-home {
+  background: linear-gradient(145deg, #f8faff 0%, #e8efff 52%, #edfbff 100%);
+}
+
+html.dark[data-brand-site='iplk'] .realyu-home,
+html.dark[data-brand-site='iplk-api'] .realyu-home {
+  background: linear-gradient(145deg, #030713 0%, #0b1233 52%, #061825 100%);
+}
+
+html[data-brand-site='computebolt'] .realyu-home {
+  background: linear-gradient(150deg, #eaf0ff, #f6f4ff 52%, #eeebff);
+}
+
+html.dark[data-brand-site='computebolt'] .realyu-home {
+  background: linear-gradient(146deg, #0c1638 0%, #10142f 48%, #1b123a 78%, #10152c);
+}
+
+html.dark[data-brand-site='iplk'] .site-logo-monochrome,
+html.dark[data-brand-site='iplk-api'] .site-logo-monochrome {
+  filter: brightness(0) invert(1);
+}

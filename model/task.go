@@ -51,24 +51,28 @@ const (
 const TaskRefundLegacyCutoff int64 = 1771718400 // 2026-02-22 00:00:00 UTC
 
 type Task struct {
-	ID         int64                 `json:"id" gorm:"primary_key;AUTO_INCREMENT"`
-	CreatedAt  int64                 `json:"created_at" gorm:"index"`
-	UpdatedAt  int64                 `json:"updated_at"`
-	TaskID     string                `json:"task_id" gorm:"type:varchar(191);index"` // 第三方id，不一定有/ song id\ Task id
-	Platform   constant.TaskPlatform `json:"platform" gorm:"type:varchar(30);index"` // 平台
-	UserId     int                   `json:"user_id" gorm:"index"`
-	Group      string                `json:"group" gorm:"type:varchar(50)"` // 修正计费用
-	ChannelId  int                   `json:"channel_id" gorm:"index"`
-	Quota      int                   `json:"quota"`
-	Action     string                `json:"action" gorm:"type:varchar(40);index"` // 任务类型, song, lyrics, description-mode
-	Status     TaskStatus            `json:"status" gorm:"type:varchar(20);index"` // 任务状态
-	FailReason string                `json:"fail_reason"`
-	SubmitTime int64                 `json:"submit_time" gorm:"index"`
-	StartTime  int64                 `json:"start_time" gorm:"index"`
-	FinishTime int64                 `json:"finish_time" gorm:"index"`
-	Progress   string                `json:"progress" gorm:"type:varchar(20);index"`
-	Properties Properties            `json:"properties" gorm:"type:json"`
-	Username   string                `json:"username,omitempty" gorm:"-"`
+	ID        int64                 `json:"id" gorm:"primary_key;AUTO_INCREMENT"`
+	CreatedAt int64                 `json:"created_at" gorm:"index"`
+	UpdatedAt int64                 `json:"updated_at"`
+	TaskID    string                `json:"task_id" gorm:"type:varchar(191);index"` // 第三方id，不一定有/ song id\ Task id
+	Platform  constant.TaskPlatform `json:"platform" gorm:"type:varchar(30);index"` // 平台
+	UserId    int                   `json:"user_id" gorm:"index"`
+	// WorkspaceUserId identifies the member whose workspace key submitted the
+	// task. UserId remains the billing owner. A zero value is used for legacy
+	// personal tasks and historical rows that predate workspace task scoping.
+	WorkspaceUserId int        `json:"-" gorm:"column:workspace_user_id;index;not null;default:0"`
+	Group           string     `json:"group" gorm:"type:varchar(50)"` // 修正计费用
+	ChannelId       int        `json:"channel_id" gorm:"index"`
+	Quota           int        `json:"quota"`
+	Action          string     `json:"action" gorm:"type:varchar(40);index"` // 任务类型, song, lyrics, description-mode
+	Status          TaskStatus `json:"status" gorm:"type:varchar(20);index"` // 任务状态
+	FailReason      string     `json:"fail_reason"`
+	SubmitTime      int64      `json:"submit_time" gorm:"index"`
+	StartTime       int64      `json:"start_time" gorm:"index"`
+	FinishTime      int64      `json:"finish_time" gorm:"index"`
+	Progress        string     `json:"progress" gorm:"type:varchar(20);index"`
+	Properties      Properties `json:"properties" gorm:"type:json"`
+	Username        string     `json:"username,omitempty" gorm:"-"`
 	// 禁止返回给用户，内部可能包含key等隐私信息
 	PrivateData TaskPrivateData `json:"-" gorm:"column:private_data;type:json"`
 	Data        json.RawMessage `json:"data" gorm:"type:json"`
@@ -334,26 +338,40 @@ func InitTask(platform constant.TaskPlatform, relayInfo *commonRelay.RelayInfo) 
 	}
 
 	t := &Task{
-		TaskID:      taskID,
-		UserId:      relayInfo.UserId,
-		Group:       relayInfo.UsingGroup,
-		SubmitTime:  time.Now().Unix(),
-		Status:      TaskStatusNotStart,
-		Progress:    "0%",
-		ChannelId:   relayInfo.ChannelId,
-		Platform:    platform,
-		Properties:  properties,
-		PrivateData: privateData,
+		TaskID:          taskID,
+		UserId:          relayInfo.UserId,
+		WorkspaceUserId: relayInfo.WorkspaceUserId,
+		Group:           relayInfo.UsingGroup,
+		SubmitTime:      time.Now().Unix(),
+		Status:          TaskStatusNotStart,
+		Progress:        "0%",
+		ChannelId:       relayInfo.ChannelId,
+		Platform:        platform,
+		Properties:      properties,
+		PrivateData:     privateData,
 	}
 	return t
 }
 
 func TaskGetAllUserTask(userId int, startIdx int, num int, queryParams SyncTaskQueryParams) []*Task {
+	return TaskGetAllUserTaskInWorkspace(userId, 0, startIdx, num, queryParams)
+}
+
+// TaskGetAllUserTaskInWorkspace lists tasks visible to a personal or workspace
+// member key while keeping UserId as the billing owner filter.
+func TaskGetAllUserTaskInWorkspace(userId int, workspaceUserId int, startIdx int, num int, queryParams SyncTaskQueryParams) []*Task {
 	var tasks []*Task
 	var err error
 
 	// 初始化查询构建器
 	query := DB.Where("user_id = ?", userId)
+	if workspaceUserId == 0 {
+		query = query.Where("workspace_user_id = 0")
+	} else if workspaceUserId == userId {
+		query = query.Where("workspace_user_id = 0 OR workspace_user_id = ?", workspaceUserId)
+	} else {
+		query = query.Where("workspace_user_id = ?", workspaceUserId)
+	}
 
 	if queryParams.TaskID != "" {
 		query = query.Where("task_id = ?", queryParams.TaskID)
@@ -524,6 +542,50 @@ func GetByTaskId(userId int, taskId string) (*Task, bool, error) {
 	return task, exist, err
 }
 
+// TaskAccessibleToWorkspace reports whether a task belongs to the authenticated
+// workspace identity. UserId is the billing owner and WorkspaceUserId is the
+// member that submitted a team-key request. Owner workspace keys can read
+// legacy rows with no workspace member marker. A member key can only read rows
+// carrying its own marker.
+func TaskAccessibleToWorkspace(task *Task, workspaceUserId int) bool {
+	if task == nil {
+		return false
+	}
+	if workspaceUserId == 0 {
+		return task.WorkspaceUserId == 0
+	}
+	if workspaceUserId == task.UserId {
+		return task.WorkspaceUserId == 0 || task.WorkspaceUserId == workspaceUserId
+	}
+	return task.WorkspaceUserId == workspaceUserId
+}
+
+// GetByTaskScope applies the billing-owner and workspace-member ownership
+// boundary used by public task, video, and Responses retrieval routes.
+func GetByTaskScope(userId int, workspaceUserId int, taskId string) (*Task, bool, error) {
+	if taskId == "" {
+		return nil, false, nil
+	}
+	query := DB.Where("user_id = ? and task_id = ?", userId, taskId)
+	if workspaceUserId == 0 {
+		query = query.Where("workspace_user_id = 0")
+	} else if workspaceUserId == userId {
+		query = query.Where("workspace_user_id = 0 OR workspace_user_id = ?", workspaceUserId)
+	} else {
+		query = query.Where("workspace_user_id = ?", workspaceUserId)
+	}
+	var task *Task
+	err := query.First(&task).Error
+	exist, err := RecordExist(err)
+	if err != nil {
+		return nil, false, err
+	}
+	if !exist {
+		return nil, false, nil
+	}
+	return task, exist, nil
+}
+
 func GetByTaskIdsForPlatforms(userID int, platforms []constant.TaskPlatform, taskIDs []string) ([]*Task, error) {
 	if len(platforms) == 0 || len(taskIDs) == 0 {
 		return nil, nil
@@ -533,6 +595,28 @@ func GetByTaskIdsForPlatforms(userID int, platforms []constant.TaskPlatform, tas
 		Where("user_id = ? AND platform IN ? AND task_id IN ?", userID, platforms, taskIDs).
 		Find(&tasks).Error
 	if err != nil {
+		return nil, err
+	}
+	return tasks, nil
+}
+
+// GetByTaskIdsForPlatformsScope is the workspace-aware variant used by task
+// plugin query routes. It keeps the old owner-only helper for internal polling
+// and migration code.
+func GetByTaskIdsForPlatformsScope(userID int, workspaceUserId int, platforms []constant.TaskPlatform, taskIDs []string) ([]*Task, error) {
+	if platforms == nil || taskIDs == nil || len(platforms) == 0 || len(taskIDs) == 0 {
+		return nil, nil
+	}
+	query := DB.Where("user_id = ? AND platform IN ? AND task_id IN ?", userID, platforms, taskIDs)
+	if workspaceUserId == 0 {
+		query = query.Where("workspace_user_id = 0")
+	} else if workspaceUserId == userID {
+		query = query.Where("workspace_user_id = 0 OR workspace_user_id = ?", workspaceUserId)
+	} else {
+		query = query.Where("workspace_user_id = ?", workspaceUserId)
+	}
+	var tasks []*Task
+	if err := query.Find(&tasks).Error; err != nil {
 		return nil, err
 	}
 	return tasks, nil
@@ -549,6 +633,31 @@ func GetTaskForProtocolObservation(ctx context.Context, userID int, platform con
 	err := DB.WithContext(ctx).
 		Where("user_id = ? AND platform = ? AND task_id = ?", userID, platform, taskID).
 		First(&task).Error
+	exists, err := RecordExist(err)
+	if err != nil || !exists {
+		return nil, exists, err
+	}
+	return &task, true, nil
+}
+
+// GetTaskForProtocolObservationScope is the workspace-aware observation
+// boundary for GET /v1/responses/:response_id. It retains the original helper
+// signature for callers and tests that operate outside HTTP authentication.
+func GetTaskForProtocolObservationScope(ctx context.Context, userID int, workspaceUserId int, platform constant.TaskPlatform, taskID string) (*Task, bool, error) {
+	if taskID == "" {
+		return nil, false, nil
+	}
+	query := DB.WithContext(ctx).
+		Where("user_id = ? AND platform = ? AND task_id = ?", userID, platform, taskID)
+	if workspaceUserId == 0 {
+		query = query.Where("workspace_user_id = 0")
+	} else if workspaceUserId == userID {
+		query = query.Where("workspace_user_id = 0 OR workspace_user_id = ?", workspaceUserId)
+	} else {
+		query = query.Where("workspace_user_id = ?", workspaceUserId)
+	}
+	var task Task
+	err := query.First(&task).Error
 	exists, err := RecordExist(err)
 	if err != nil || !exists {
 		return nil, exists, err
@@ -692,8 +801,20 @@ func TaskCountAllTasks(queryParams SyncTaskQueryParams) int64 {
 
 // TaskCountAllUserTask returns total tasks for given user
 func TaskCountAllUserTask(userId int, queryParams SyncTaskQueryParams) int64 {
+	return TaskCountAllUserTaskInWorkspace(userId, 0, queryParams)
+}
+
+// TaskCountAllUserTaskInWorkspace counts tasks visible to a workspace key.
+func TaskCountAllUserTaskInWorkspace(userId int, workspaceUserId int, queryParams SyncTaskQueryParams) int64 {
 	var total int64
 	query := DB.Model(&Task{}).Where("user_id = ?", userId)
+	if workspaceUserId == 0 {
+		query = query.Where("workspace_user_id = 0")
+	} else if workspaceUserId == userId {
+		query = query.Where("workspace_user_id = 0 OR workspace_user_id = ?", workspaceUserId)
+	} else {
+		query = query.Where("workspace_user_id = ?", workspaceUserId)
+	}
 	if queryParams.TaskID != "" {
 		query = query.Where("task_id = ?", queryParams.TaskID)
 	}

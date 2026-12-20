@@ -191,7 +191,7 @@
 |---|---|---|---|
 | 充值信息/下单/记录 | `/api/user/topup/info`、`POST /api/user/topup`、`GET /api/user/topup/self`、`GET /api/user/topup`（管理员）、`POST /api/user/topup/complete` | `/wallet` | 原生 |
 | 易支付（Epay） | `POST /api/user/pay`、`/api/user/amount`、`/api/user/epay/notify`；配置 `PayAddress`、`EpayId`、`EpayKey`、`Price`、`MinTopUp`、`CustomCallbackAddress`、`TopupGroupRatio`、`payment_setting.epay_sign_type`（MD5/RSA）、`payment_setting.epay_merchant_private_key`、`payment_setting.epay_platform_public_key` | `system-settings/billing/payment` 的 Epay 页签 | 原生（zpay 等兼容易支付协议可直接填这里） |
-| 金额选项/折扣/合规确认 | `payment_setting.amount_options`、`amount_discount`、`payment_setting.compliance_confirmed`（v1）、`POST /api/option/payment_compliance` | 支付网关页「确认合规」 | 原生 |
+| 金额选项/折扣 | `payment_setting.amount_options`、`amount_discount` | 钱包快捷金额与支付网关页 | 原生 |
 | Stripe | `/api/user/stripe/pay`、`/api/user/stripe/amount`、`/api/stripe/webhook`；`Stripe*` 选项 | 支付网关 | 原生 |
 | Creem | `/api/user/creem/pay`、`/api/creem/webhook`；`Creem*` 选项 | 支付网关 | 原生 |
 | Waffo / Waffo Pancake | `/api/user/waffo/*`、`/api/user/waffo-pancake/*`、对应 webhook；`Waffo*`/`WaffoPancake*` 选项 | 支付网关 | 原生 |
@@ -280,7 +280,7 @@ sub2api 已有而当前 new-api 分支还没有的团队能力（自定义开发
 
 - 扁平键：`RetryTimes`、`AutomaticRetryStatusCodes`、`AutomaticDisableChannelEnabled`、`AutomaticDisableStatusCodes`、`AutomaticDisableKeywords`、`AutomaticEnableChannelEnabled`、`ChannelDisableThreshold`、`ModelRequestRateLimit*`、`EpayId`、`EpayKey`、`PayAddress`、`Price`、`MinTopUp`、`USDExchangeRate`、`QuotaForNewUser`、`QuotaForInviter`、`QuotaForInvitee`、`TopupGroupRatio`、`Stripe*`、`Creem*`、`Waffo*` 等（`model/option.go`）
 - 前缀键：`general_setting.*`、`payment_setting.*`、`monitor_setting.*`、`channel_affinity_setting.*`、`performance_setting.*`、`model_setting.*`、`console_setting.*`、`billing_setting.*`、`request_plugin_setting.*`、`task_pricing_setting.*`（`setting/*`）
-- 只读/专用：`GET/PATCH /api/option/request_policy`、`GET/PATCH /api/option/model_pricing`、`POST /api/option/payment_compliance`、`GET/DELETE /api/option/channel_affinity_cache`、`POST /api/option/rest_model_ratio`
+- 只读/专用：`GET/PATCH /api/option/request_policy`、`GET/PATCH /api/option/model_pricing`、`GET/DELETE /api/option/channel_affinity_cache`、`POST /api/option/rest_model_ratio`
 
 ---
 

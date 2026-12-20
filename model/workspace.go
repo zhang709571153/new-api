@@ -31,8 +31,12 @@ type WorkspaceTeam struct {
 	OwnerUserID int    `json:"owner_user_id" gorm:"uniqueIndex"`
 	Name        string `json:"name" gorm:"size:80"`
 	SeatLimit   int    `json:"seat_limit" gorm:"type:int;not null;default:0"`
-	SeatUsed    int    `json:"seat_used" gorm:"-"`
-	CreatedAt   int64  `json:"created_at"`
+	// ClosedAt preserves the source team's terminal state. A closed team must
+	// remain visible for historical attribution while invite/join/key paths
+	// refuse to treat it as an active workspace.
+	ClosedAt  int64 `json:"closed_at" gorm:"not null;default:0;index"`
+	SeatUsed  int   `json:"seat_used" gorm:"-"`
+	CreatedAt int64 `json:"created_at"`
 }
 
 type WorkspaceMember struct {
@@ -120,6 +124,7 @@ var (
 	ErrWorkspaceAccess    = errors.New("无权管理此团队或成员")
 	ErrWorkspaceExists    = errors.New("你已加入一个团队")
 	ErrWorkspaceInvite    = errors.New("邀请无效、已使用或已过期，请联系团队管理员重新邀请")
+	ErrWorkspaceClosed    = errors.New("团队已关闭")
 	ErrWorkspaceSeatsFull = errors.New("Team seats are full")
 	ErrWorkspaceNotMember = errors.New("尚未加入任何团队")
 	ErrWorkspaceOwnerStay = errors.New("团队创建者不能退出或被移除出团队")
@@ -277,6 +282,9 @@ func GetWorkspaceKey(userID int, create bool) (*Token, error) {
 			if err := tx.First(&team, member.TeamID).Error; err != nil {
 				return err
 			}
+			if team.ClosedAt > 0 {
+				return ErrWorkspaceClosed
+			}
 			return tx.First(token, "id = ? AND user_id = ? AND workspace_user_id = ?", member.TokenID, team.OwnerUserID, userID).Error
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -387,6 +395,9 @@ func GetWorkspaceInvite(ownerID int) (*WorkspaceInviteView, error) {
 	if err := DB.First(&team, "owner_user_id = ?", ownerID).Error; err != nil {
 		return nil, ErrWorkspaceAccess
 	}
+	if team.ClosedAt > 0 {
+		return nil, ErrWorkspaceClosed
+	}
 	now := common.GetTimestamp()
 	var invites []WorkspaceInvite
 	if err := DB.Where("team_id = ? AND expires_at > ?", team.ID, now).
@@ -412,6 +423,9 @@ func CreateWorkspaceInvite(ownerID int) (string, int64, error) {
 		var team WorkspaceTeam
 		if err := lockForUpdate(tx).First(&team, "owner_user_id = ?", ownerID).Error; err != nil {
 			return ErrWorkspaceAccess
+		}
+		if team.ClosedAt > 0 {
+			return ErrWorkspaceClosed
 		}
 		now := common.GetTimestamp()
 		if err := tx.Model(&WorkspaceInvite{}).
@@ -465,6 +479,9 @@ func JoinWorkspaceTeam(userID int, code string) error {
 		var team WorkspaceTeam
 		if err := lockForUpdate(tx).First(&team, invite.TeamID).Error; err != nil {
 			return err
+		}
+		if team.ClosedAt > 0 {
+			return ErrWorkspaceInvite
 		}
 		var owner User
 		if err := tx.First(&owner, "id = ? AND status = ?", team.OwnerUserID, common.UserStatusEnabled).Error; err != nil {
@@ -546,6 +563,9 @@ func GetOwnedWorkspaceMemberToken(ownerID, memberID int) (*Token, error) {
 	if err := DB.First(&team, "owner_user_id = ?", ownerID).Error; err != nil {
 		return nil, ErrWorkspaceAccess
 	}
+	if team.ClosedAt > 0 {
+		return nil, ErrWorkspaceClosed
+	}
 	var member WorkspaceMember
 	if err := DB.First(&member, "user_id = ? AND team_id = ?", memberID, team.ID).Error; err != nil {
 		return nil, ErrWorkspaceAccess
@@ -569,6 +589,9 @@ func UpdateWorkspaceMember(ownerID, memberID int, quota *int, status *int, weekl
 		var team WorkspaceTeam
 		if err := lockForUpdate(tx).First(&team, "owner_user_id = ?", ownerID).Error; err != nil {
 			return ErrWorkspaceAccess
+		}
+		if team.ClosedAt > 0 {
+			return ErrWorkspaceClosed
 		}
 		var member WorkspaceMember
 		if err := lockForUpdate(tx).First(&member, "team_id = ? AND user_id = ?", team.ID, memberID).Error; err != nil {
@@ -741,6 +764,9 @@ func ValidateWorkspaceTokenWithTeam(token *Token) (int, error) {
 	if err := DB.First(&team, "id = ? AND owner_user_id = ?", member.TeamID, token.UserId).Error; err != nil {
 		return 0, ErrTokenInvalid
 	}
+	if team.ClosedAt > 0 {
+		return 0, ErrTokenInvalid
+	}
 	var count int64
 	if err := DB.Model(&User{}).Where("id = ? AND status = ?", member.UserID, common.UserStatusEnabled).Count(&count).Error; err != nil {
 		return 0, err
@@ -803,23 +829,28 @@ func GetWorkspaceAccountSnapshot(userID int) (*User, error) {
 	return &user, nil
 }
 
-func GetWorkspaceTeamUsage(teamOwnerID int, tokenID int) (WorkspaceUsage, error) {
+func GetWorkspaceTeamUsage(teamID int, memberUserID int, tokenID int) (WorkspaceUsage, error) {
 	var result WorkspaceUsage
-	if tokenID <= 0 || teamOwnerID <= 0 {
+	if teamID <= 0 || memberUserID <= 0 || tokenID <= 0 {
 		return result, nil
 	}
-	var personalRequestIDs []string
+	var teamRequestIDs []string
 	if err := DB.Model(&WorkspaceUsageAttribution{}).
-		Where("token_id = ? AND funding_team_id = 0", tokenID).
-		Pluck("request_id", &personalRequestIDs).Error; err != nil {
+		Where("funding_team_id = ? AND actor_user_id = ?", teamID, memberUserID).
+		Pluck("request_id", &teamRequestIDs).Error; err != nil {
 		if DB.Migrator().HasTable(&WorkspaceUsageAttribution{}) {
 			return result, err
 		}
-		personalRequestIDs = nil
+		teamRequestIDs = nil
 	}
-	query := LOG_DB.Model(&Log{}).Where("type = ? AND token_id = ? AND user_id = ?", LogTypeConsume, tokenID, teamOwnerID)
-	if len(personalRequestIDs) > 0 {
-		query = query.Where("request_id NOT IN ?", personalRequestIDs)
+	query := LOG_DB.Model(&Log{}).Where("type = ?", LogTypeConsume)
+	if len(teamRequestIDs) > 0 {
+		// Attribution is authoritative for the three-tier billing path. It
+		// preserves team-funded history even when a legacy row's token owner
+		// differs from the current workspace owner.
+		query = query.Where("request_id IN ?", teamRequestIDs)
+	} else {
+		query = query.Where("token_id = ?", tokenID)
 	}
 	err := query.Select("COUNT(*) AS requests, COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens, COALESCE(SUM(completion_tokens), 0) AS completion_tokens, COALESCE(SUM(quota), 0) AS used_quota").Scan(&result).Error
 	return result, err
@@ -837,6 +868,20 @@ func GetWorkspaceUsage(tokenID int, userID int) (WorkspaceUsage, error) {
 	return result, err
 }
 
+// GetWorkspaceScopedUsage returns the aggregate usage visible to a dashboard
+// account. The scope is resolved from membership records, so legacy personal
+// keys remain included while another member's team activity stays excluded.
+func GetWorkspaceScopedUsage(scope *WorkspaceUsageScope) (WorkspaceUsage, error) {
+	var result WorkspaceUsage
+	if scope == nil || scope.UserID <= 0 {
+		return result, nil
+	}
+	query := LOG_DB.Model(&Log{}).Where("type = ?", LogTypeConsume)
+	query = scope.Apply(query)
+	err := query.Select("COUNT(*) AS requests, COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens, COALESCE(SUM(completion_tokens), 0) AS completion_tokens, COALESCE(SUM(quota), 0) AS used_quota").Scan(&result).Error
+	return result, err
+}
+
 func GetWorkspaceUsageLogs(tokenID int, userID int) ([]Log, int64, error) {
 	logs := []Log{}
 	var count int64
@@ -846,6 +891,25 @@ func GetWorkspaceUsageLogs(tokenID int, userID int) ([]Log, int64, error) {
 	} else {
 		query = query.Where("user_id = ?", userID)
 	}
+	if err := query.Count(&count).Error; err != nil {
+		return nil, 0, err
+	}
+	err := query.Select("id, created_at, model_name, quota, prompt_tokens, completion_tokens").Order("id DESC").Limit(100).Find(&logs).Error
+	return logs, count, err
+}
+
+// GetWorkspaceScopedUsageLogs keeps request details aligned with the same
+// historical membership scope used by the dashboard totals. This includes
+// legacy rows recorded under the member account while retaining team-token
+// attribution for rows recorded under the owner's account.
+func GetWorkspaceScopedUsageLogs(scope *WorkspaceUsageScope) ([]Log, int64, error) {
+	logs := []Log{}
+	var count int64
+	if scope == nil || scope.UserID <= 0 {
+		return logs, 0, nil
+	}
+	query := LOG_DB.Model(&Log{}).Where("type = ?", LogTypeConsume)
+	query = scope.Apply(query)
 	if err := query.Count(&count).Error; err != nil {
 		return nil, 0, err
 	}

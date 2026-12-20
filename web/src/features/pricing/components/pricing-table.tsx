@@ -21,12 +21,16 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
-import { ModelBrandIcon } from '@/components/realyu-brand-icons'
+import {
+  hasModelBrandIcon,
+  ModelBrandIcon,
+} from '@/components/realyu-brand-icons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toIntlLocale } from '@/i18n/languages'
 import { getCurrencyLabel } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
+import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
@@ -161,6 +165,17 @@ export function PricingTable(props: PricingTableProps) {
                   cellOptions,
                   locale
                 )
+                const modelIconKey =
+                  model.icon ||
+                  model.vendor_icon ||
+                  (!hasModelBrandIcon(model.model_name, model.vendor_name)
+                    ? model.billing_plugin_variants?.find(
+                        (variant) => variant.icon
+                      )?.icon
+                    : undefined)
+                const modelIcon = modelIconKey
+                  ? getLobeIcon(modelIconKey, 22)
+                  : null
 
                 return (
                   <tr
@@ -172,7 +187,9 @@ export function PricingTable(props: PricingTableProps) {
                     {/* Model Brand Icon + Display Title + Copy + ID */}
                     <td className='px-5 py-3.5 align-middle'>
                       <div className='flex min-w-0 items-center gap-3'>
-                        <ModelBrandIcon model={model.model_name} size={22} />
+                        {modelIcon || (
+                          <ModelBrandIcon model={model.model_name} size={22} />
+                        )}
                         <div className='min-w-0 flex-1'>
                           <div className='flex items-center gap-1.5'>
                             <span className='text-foreground truncate font-semibold'>

@@ -25,7 +25,10 @@ import type {
   MonitorWindowSpec,
 } from './types'
 
-export const DEFAULT_MONITOR_WINDOW: MonitorWindowKey = '90m'
+// The historical bridge restores hourly availability buckets. Start from a
+// window that can include those buckets after a cutover, while keeping the
+// short live window available as an explicit choice.
+export const DEFAULT_MONITOR_WINDOW: MonitorWindowKey = '7d'
 
 export const MONITOR_AUTO_REFRESH_SECONDS = 30
 export const MONITOR_DEFAULT_LAG_MINUTES = 2

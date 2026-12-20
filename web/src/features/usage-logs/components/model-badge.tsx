@@ -17,9 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { AlertTriangle, Route } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
+import {
+  hasModelBrandIcon,
+  ModelBrandIcon,
+} from '@/components/realyu-brand-icons'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -46,14 +51,44 @@ interface ModelBadgeProps {
 
 function ModelBadgeContent(props: ModelBadgeProps & { copyable: boolean }) {
   const provider = resolveModelProvider(props.modelName)
+  const isMediaBrandModel = /(?:audio|midjourney|pixverse|realyu-asr|sensevoice|speech|suno|transcrib|vidu|yue2)/i.test(
+    props.modelName
+  )
+  const hasFallbackBrand =
+    !provider?.icon &&
+    isMediaBrandModel &&
+    hasModelBrandIcon(props.modelName)
+  const providerLabel = provider?.label ?? provider?.name ?? 'Model'
+  let iconContent: ReactNode = null
+  if (provider?.icon) {
+    iconContent = (
+      <span
+        className='flex h-[18px] w-[18px] shrink-0 items-center justify-center'
+        title={provider.label ?? provider.name}
+        aria-label={provider.label ?? provider.name}
+      >
+        {getLobeIcon(provider.icon, 18)}
+      </span>
+    )
+  } else if (hasFallbackBrand) {
+    iconContent = (
+      <span
+        className='flex h-[18px] w-[18px] shrink-0 items-center justify-center'
+        title={providerLabel}
+        aria-label={providerLabel}
+      >
+        <ModelBrandIcon model={props.modelName} size={18} />
+      </span>
+    )
+  }
 
   return (
     <StatusBadge
       copyText={props.modelName}
       copyable={props.copyable}
       size='sm'
-      showDot={!provider?.icon}
-      autoColor={provider?.icon ? undefined : props.modelName}
+      showDot={!provider?.icon && !hasFallbackBrand}
+      autoColor={provider?.icon || hasFallbackBrand ? undefined : props.modelName}
       className={cn(
         'border-border/60 bg-muted/30 h-6 max-w-none gap-1.5 rounded-md border px-2 [font-family:var(--font-body)]',
         provider?.icon && 'text-foreground',
@@ -67,15 +102,7 @@ function ModelBadgeContent(props: ModelBadgeProps & { copyable: boolean }) {
           props.wrapText ? 'max-w-full min-w-0' : 'max-w-none'
         )}
       >
-        {provider?.icon && (
-          <span
-            className='flex h-[18px] w-[18px] shrink-0 items-center justify-center'
-            title={provider.label ?? provider.name}
-            aria-label={provider.label ?? provider.name}
-          >
-            {getLobeIcon(provider.icon, 18)}
-          </span>
-        )}
+        {iconContent}
         <span
           className={
             props.wrapText

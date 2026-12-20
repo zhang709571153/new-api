@@ -35,6 +35,7 @@ export interface TeamInfo {
   owner_user_id: number
   seat_limit?: number
   seat_used?: number
+  closed_at?: number
 }
 export interface WorkspaceInfo {
   mode: 'personal' | 'owner' | 'member'

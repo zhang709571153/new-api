@@ -60,6 +60,8 @@ test('failed statistics do not display a zero bill as a successful result', asyn
     data: { success: false, message: 'Statistics unavailable' },
   })
   render(<LogStatCards viewScope='self' />)
-  expect(await screen.findAllByText('--')).toHaveLength(5)
+  const unavailableValues = await screen.findAllByText('--')
+  expect(unavailableValues.length).toBeGreaterThanOrEqual(5)
+  expect(unavailableValues.length).toBe(screen.getAllByRole('group').length)
   expect(screen.queryByText('$0')).not.toBeInTheDocument()
 })

@@ -284,6 +284,7 @@ func TestBuiltInPluginsAddressNewAPIUpstreamOnNativeRoutes(t *testing.T) {
 		vendorQuery        string
 		gatewayQuery       string
 		content            string
+		gatewayContent     string
 		legacyKeyHeuristic bool
 	}{
 		{
@@ -359,6 +360,7 @@ func TestBuiltInPluginsAddressNewAPIUpstreamOnNativeRoutes(t *testing.T) {
 			vendorQuery:      "/v1/videos/tid",
 			gatewayQuery:     "/v1/videos/tid",
 			content:          "/v1/videos/tid/content",
+			gatewayContent:   "/v1/tasks/tid/artifacts/video/content",
 		},
 		{
 			key:              "xai",
@@ -472,7 +474,11 @@ func TestBuiltInPluginsAddressNewAPIUpstreamOnNativeRoutes(t *testing.T) {
 					if variant.upstream != nil {
 						contentCtx["upstream"] = variant.upstream
 					}
-					assert.Equal(t, base+tc.content, call("buildContentRequest", contentCtx)["url"])
+					wantContent := tc.content
+					if variant.gateway && tc.gatewayContent != "" {
+						wantContent = tc.gatewayContent
+					}
+					assert.Equal(t, base+wantContent, call("buildContentRequest", contentCtx)["url"])
 				})
 			}
 		})

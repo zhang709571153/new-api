@@ -217,6 +217,23 @@ func main() {
 		common.FatalLog(common.LogText("failed to configure trusted proxies: %s", err.Error()))
 		return
 	}
+	availability := middleware.NewAvailability(
+		os.Getenv("DRAIN_CONTROL_TOKEN"),
+		common.Version,
+		os.Getenv("NODE_NAME"),
+		os.Getenv("NODE_TYPE"),
+		func() error {
+			if err := model.PingDB(); err != nil {
+				return err
+			}
+			if common.RedisEnabled && common.RDB != nil {
+				return common.RDB.Ping(context.Background()).Err()
+			}
+			return nil
+		},
+	)
+	server.Use(availability.Middleware())
+	availability.Register(server)
 	server.Use(middleware.PanicRecover())
 	// This will cause SSE not to work!!!
 	//server.Use(gzip.Gzip(gzip.DefaultCompression))
@@ -260,6 +277,7 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	sig := <-quit
 	common.SysLog(common.LogText("received signal: %v, shutting down...", sig))
+	availability.BeginDrain()
 
 	// SSE streams may run for minutes; give them time to finish before forced exit
 	shutdownTimeout := time.Duration(common.GetEnvOrDefault("SHUTDOWN_TIMEOUT_SECONDS", 120)) * time.Second
@@ -269,6 +287,9 @@ func main() {
 		common.SysError(common.LogText("server forced to shutdown: %v", err))
 	} else if err := controller.WaitForAccountEmails(ctx); err != nil {
 		common.SysError(common.LogText("Timed out waiting for account emails during shutdown"))
+	}
+	if err := availability.WaitForIdle(ctx); err != nil {
+		common.SysError(common.LogText("Timed out waiting for active requests during shutdown"))
 	}
 	// 内存中的看板数据保存入库，避免重启丢失未落库数据 (issue #5679)
 	if common.DataExportEnabled {

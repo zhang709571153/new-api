@@ -249,6 +249,19 @@ export async function getSelfSubscriptionOrders(): Promise<
   }
 }
 
+export async function getAdminSubscriptionOrders(): Promise<
+  SubscriptionSelfOrder[]
+> {
+  const res = await api.get<ApiResponse<SubscriptionSelfOrder[]>>(
+    '/api/subscription/admin/orders'
+  )
+  const body = res.data
+  if (body?.success === false) {
+    throw createServerError(body)
+  }
+  return Array.isArray(body?.data) ? body.data : []
+}
+
 export async function updateBillingPreference(
   preference: string
 ): Promise<ApiResponse<{ billing_preference?: string }>> {

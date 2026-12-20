@@ -27,6 +27,7 @@ import { applyFaviconToDom } from '@/lib/dom-utils'
 import '@/lib/dayjs'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
 import { createAppQueryClient } from '@/lib/query-client'
+import { applySiteBrandToDom, getSiteBrand } from '@/lib/site-brand'
 import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
 
 import { DirectionProvider } from './context/direction-provider'
@@ -69,17 +70,20 @@ if (!rootElement) {
   throw new Error('Root element not found')
 }
 // The browser icon is independent of the full-size site logo.
-applyFaviconToDom(DEFAULT_FAVICON)
+applySiteBrandToDom()
+applyFaviconToDom(getSiteBrand().favicon || DEFAULT_FAVICON)
 // Set document.title from cached status, then refresh from network.
 ;(function initSystemBranding() {
   try {
     if (typeof window === 'undefined' || typeof document === 'undefined') return
+    const siteBrand = getSiteBrand()
     const apply = (name: string) => {
-      document.title = name
+      const resolvedName = siteBrand.name || name
+      document.title = resolvedName
       const metaTitle = document.querySelector(
         'meta[name="title"]'
       ) as HTMLMetaElement | null
-      if (metaTitle) metaTitle.setAttribute('content', name)
+      if (metaTitle) metaTitle.setAttribute('content', resolvedName)
     }
     // Cache-first
     const cached = readCachedStatus()

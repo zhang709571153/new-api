@@ -68,6 +68,18 @@ function trimmed(value) {
   return String(value || "").trim();
 }
 
+function viaGateway(ctx) {
+  return Boolean(ctx && ctx.upstream && ctx.upstream.kind === "new_api");
+}
+
+function gatewayArtifactRequest(ctx) {
+  return {
+    url: ctx.baseUrl + "/v1/tasks/" + encodeURIComponent(ctx.upstreamTaskId) + "/artifacts/video/content",
+    method: ctx.clientRequest.method,
+    headers: { Authorization: "Bearer " + ctx.apiKey },
+  };
+}
+
 // Per-channel resolution SKU dispatch and body normalization are configured via
 // channel `model_mapping` expressions in the database (for example:
 // `"480=sku-480p|720=sku-720p|1080=sku-1080p|default=sku-720p;duration=string"`
@@ -210,6 +222,23 @@ function upstreamModel(ctx, req) {
   return expr;
 }
 
+// Kling 4.0 rejects fractional and out-of-range durations. Validate before
+// quota reservation and outbound submission so a bad request never reaches a
+// supplier bridge or leaves a dangling reservation.
+function isKlingV4Model(model) {
+  return trimmed(model).toLowerCase() === "kling-v4.0";
+}
+
+function validateKlingV4Request(model, req) {
+  if (!isKlingV4Model(model) || !req || typeof req !== "object") return;
+  const value = req.seconds !== undefined && req.seconds !== null ? req.seconds : req.duration;
+  if (value === undefined || value === null || value === "") return;
+  const seconds = Number(value);
+  if (!Number.isInteger(seconds) || seconds < 3 || seconds > 30) {
+    throw new Error("duration must be an integer from 3 to 30");
+  }
+}
+
 function responsesInput(req) {
   const texts = [],
     images = [];
@@ -259,6 +288,7 @@ function responsesVideoText(ctx) {
 export function buildSubmitRequest(ctx) {
   const req = ctx.requestBody || {};
   if (!String(req.prompt || "").trim()) throw new Error("field prompt is required");
+  validateKlingV4Request(ctx.model || req.model, req);
   const action = ctx.action === "remix" ? "remix" : ctx.action;
   const upstream = upstreamModel(ctx, req) || trimmed(req.model) || ctx.upstreamModel;
   const headers = { Authorization: "Bearer " + ctx.apiKey };
@@ -362,8 +392,13 @@ export function buildContentRequest(ctx) {
   const metadata = data.metadata && typeof data.metadata === "object" ? data.metadata : {};
   const direct = trimmed(data.url || data.result_url || metadata.url);
   if (direct) {
+    // A New API upstream already owns the artifact. Use its native artifact
+    // route so this gateway never applies a second SSRF policy to the
+    // upstream's signed object-storage URL.
+    if (viaGateway(ctx)) return gatewayArtifactRequest(ctx);
     return { url: direct, method: ctx.clientRequest.method, credentialless: true };
   }
+  if (viaGateway(ctx)) return gatewayArtifactRequest(ctx);
   return {
     url: ctx.baseUrl + "/v1/videos/" + encodeURIComponent(ctx.upstreamTaskId) + "/content",
     method: ctx.clientRequest.method,
@@ -402,6 +437,7 @@ export const protocols = {
       if (Object.prototype.hasOwnProperty.call(req, "resolution_tier")) requestBody.resolution_tier = req.resolution_tier;
       if (Object.prototype.hasOwnProperty.call(req, "quality")) requestBody.quality = req.quality;
       if (Object.prototype.hasOwnProperty.call(req, "metadata")) requestBody.metadata = req.metadata;
+      validateKlingV4Request(model, requestBody);
       return {
         kind: "submit",
         model: model,
@@ -443,7 +479,6 @@ export const protocols = {
             content: [{ type: "output_text", text: responsesVideoText(ctx), annotations: [], logprobs: [] }],
           },
         ],
-        metadata: { vendor: "sora" },
       };
     },
   },
@@ -488,6 +523,7 @@ protocols.openai_video = {
       if (seconds !== undefined && (!Number.isFinite(Number(seconds)) || Number(seconds) <= 0 || Number(seconds) > 3600)) {
         throw new Error("seconds must be between 1 and 3600");
       }
+      validateKlingV4Request(ctx.model, req);
       return {
         kind: "submit",
         model: ctx.model,
@@ -529,6 +565,7 @@ protocols.openai_video = {
     if (seconds !== undefined && (!Number.isFinite(Number(seconds)) || Number(seconds) <= 0 || Number(seconds) > 3600)) {
       throw new Error("seconds must be between 1 and 3600");
     }
+    validateKlingV4Request(ctx.model, req);
     return {
       kind: "submit",
       model: ctx.model,

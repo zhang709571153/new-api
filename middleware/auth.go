@@ -14,7 +14,6 @@ import (
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
-	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
@@ -610,18 +609,6 @@ func TokenAuth() func(c *gin.Context) {
 			if teamID > 0 {
 				c.Set("workspace_team_id", teamID)
 			}
-			// Legacy task ownership is billing-user based. This GPT workspace
-			// does not expose those protocols to members until task storage can
-			// distinguish the actual member; otherwise one key could read another
-			// member's retained task. Native Responses and Images remain available.
-			if token.WorkspaceUserID != token.UserId {
-				route := c.FullPath()
-				_, pluginRoute := c.Get(pluginruntime.ContextKeyPinnedRoute)
-				if pluginRoute || strings.HasPrefix(route, "/v1/tasks/") || strings.HasPrefix(route, "/v1/videos") || strings.HasPrefix(route, "/mj/") || strings.HasPrefix(route, "/:mode/mj/") || (c.Request.Method == http.MethodGet && route == "/v1/responses/:response_id") {
-					abortWithOpenAiMessage(c, http.StatusForbidden, "This team API key supports GPT Responses and Images, not task plugins.")
-					return
-				}
-			}
 		}
 
 		allowIps := token.GetIpLimits()
@@ -659,7 +646,19 @@ func TokenAuth() func(c *gin.Context) {
 		}
 
 		userCache.WriteContext(c)
+		groupPolicyCache := userCache
 		if token.WorkspaceUserID > 0 {
+			// Billing still follows the owner, while legacy per-user admission
+			// limits follow the member who supplied the team key. A cache miss on
+			// the member falls back to the owner so an optional compatibility field
+			// cannot make an otherwise valid team key unavailable.
+			if token.WorkspaceUserID != token.UserId {
+				if memberCache, memberErr := model.GetUserCache(token.WorkspaceUserID); memberErr == nil {
+					groupPolicyCache = memberCache
+					common.SetContextKey(c, constant.ContextKeyUserConcurrency, memberCache.Concurrency)
+					common.SetContextKey(c, constant.ContextKeyUserRpmLimit, memberCache.RpmLimit)
+				}
+			}
 			// Personal and team keys use the billing owner's allowance first.
 			// An exhausted managed subscription must not bypass its weekly cap
 			// through a user-selected wallet preference. With no active allowance,
@@ -672,6 +671,10 @@ func TokenAuth() func(c *gin.Context) {
 		userGroup := userCache.Group
 		tokenGroup := token.Group
 		if tokenGroup != "" {
+			if !groupPolicyCache.IsGroupAllowed(tokenGroup) {
+				abortTokenAuthMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": tokenGroup}))
+				return
+			}
 			// check common.UserUsableGroups[userGroup]
 			if _, ok := service.GetUserUsableGroups(userGroup)[tokenGroup]; !ok {
 				abortTokenAuthMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": tokenGroup}))

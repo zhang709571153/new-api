@@ -15,7 +15,9 @@
 3. 仍有一个上线阻塞项。插件输出中的 `metadata` 没有统一的公开边界，图片插件可能原样返回上游响应，视频和 Responses 插件还返回 `metadata.vendor`。这会把供应商、内部 SKU、上游地址或其他内部字段带到普通客户响应、流事件、任务查询或工件视图中。静态扫描已经确认这一类泄露，必须在宿主统一清洗并补回归测试。
 4. 媒体代理的 SSRF、重定向、Range、HEAD、HMAC 工件能力在代码中较完整，但尚未以真实 API Key 做跨入口验证。图片请求在 `b64_json` 下载失败时会退回 URL，这与请求者要求的响应格式和供应商信息脱敏均不够严格，应改成失败闭合或明确的产品级降级策略。
 5. 计费代码已覆盖图片预扣、任务完成结算、退款、图片数量和视频用量事实，但当前没有足够的线上证据证明与 [Sub2API](https://github.com/Wei-Shaw/sub2api) 价卡和用户账单完全一致。用户提出的 Claude、GPT、Gemini、DeepSeek 及视频折扣表不能仅凭候选文档宣布迁移完成。
-6. 普通个人 Key 与团队成员 Key 的任务能力存在产品冲突。`middleware/auth.go` 明确阻止团队成员访问任务插件和 `/v1/videos`，而前端视频文档仍描述个人或团队 Key 可用。这个差异必须在发布前决定并通过测试，不能依靠文档猜测。
+6. 团队成员 Key 的任务能力已按产品口径补齐。`middleware/auth.go` 不再阻止成员访问任务插件、`/v1/videos`、MJ 和 Responses 查询，任务表新增 `workspace_user_id`，公开查询、列表、工件和 Responses 读取均按成员范围过滤，禁止成员互读任务。历史零值任务不会自动归属到成员，仍需在上线回归中确认个人 Key、团队 owner Key 和成员 Key 的迁移边界。
+
+本轮成员 Key 兼容实现已经落在候选分支。`InitTask` 将 `RelayInfo.WorkspaceUserId` 写入新字段，计费仍使用 `UserId` 作为钱包 owner。`GetTask`、视频状态和内容、任务插件 query、Responses retrieve、任务列表和 remix origin 均走成员范围过滤。成员不能通过 task id 读取同一团队其他成员的任务，owner workspace key 可继续读取其零值历史任务。未做历史任务自动回填，发布前需要在真实迁移库确认新增列已完成 AutoMigrate。
 
 ## 历史 session 与旧实验证据
 
@@ -47,8 +49,8 @@
 | `POST /v1/images/edits` | `openai_image.edit`，支持插件声明的输入图片和实现级 mask 规则 | 同上，另见 `plugins/tasks/alibaba/plugin.js` 与 `plugins/tasks/doubao/plugin.js` | 代码具备，模型和格式需逐一实测 |
 | `POST /v1/responses` | `openai_responses.create`，可作为文本、图片和视频任务入口 | `router/task-plugin-protocol-router.go`、各任务插件 `decodeRequest` | 代码具备，协议字段和长任务需实测 |
 | `GET /v1/responses/:response_id` | 任务插件响应查询 | `RetrieveTaskPluginResponse` | 代码具备，需验收权限和脱敏 |
-| `POST /v1/videos`、`GET /v1/videos/:id` | OpenAI Video 任务提交、查询和内容代理 | `router/video-router.go`、`router/task-plugin-protocol-router.go` | 代码具备，团队 Key 规则未决 |
-| `POST /v1/tasks/:key`、`GET /v1/tasks/:key` | 通用任务提交和查询 | `router/task-router.go` | 代码具备，需验收失败、取消和重复查询 |
+| `POST /v1/videos`、`GET /v1/videos/:id` | OpenAI Video 任务提交、查询和内容代理 | `router/video-router.go`、`router/task-plugin-protocol-router.go` | 个人、团队 owner 和成员 Key 均开放，查询按 `workspace_user_id` 隔离 |
+| `POST /v1/tasks/:key`、`GET /v1/tasks/:key` | 通用任务提交和查询 | `router/task-router.go` | 个人、团队 owner 和成员 Key 均开放，需验收失败、取消和重复查询 |
 | `GET /v1/tasks/:key/artifacts` | 只投影宿主生成的工件，内容 URL 使用 HMAC capability | `controller/task.go`、`service/task_artifact_access.go` | 代码具备，需验收过期、越权和 Range |
 | `GET /v1/videos/:id/content` | `VideoProxy` 代理上游内容或 data URL | `controller/video_proxy.go` | 代码具备，需验收跨域重定向、Range、HEAD |
 | 旧 `lab/image_bridge.py` | 本地桥接器把 Images 拆成 Responses | `lab/image_bridge.py` | 仅实验 fallback，不应与原生插件并行对外发布 |
@@ -83,7 +85,7 @@
 ### 视频缺口与产品冲突
 
 - `plugins/tasks/realyu-video/plugin.js` 的 `renderFinal` 返回 `metadata: { vendor: "sora" }`。这既可能是错误的供应商标签，也没有必要向下游暴露。其他插件也发现同类字段，例如 Alibaba、Doubao、Google、Hailuo、Jimeng、Kling、Sora、SunoAPI、Vertex、Vidu 和 Xai 的渲染结果存在 `metadata.vendor`。该问题不是单个视频插件的局部 bug。
-- `middleware/auth.go` 对团队成员 Key 的任务插件、`/v1/tasks/`、`/v1/videos` 等路径进行拒绝，并返回仅支持 GPT Responses 和 Images 的提示。前端 `web/src/features/docs/components/video-docs-guide.tsx` 仍描述个人或团队 Key 可以使用视频。需要明确产品口径，是保持旧站团队体验，还是在文档和前端同步收窄能力。
+- 团队成员 Key 已通过 `middleware/auth.go` 的统一鉴权并可调用任务插件、`/v1/tasks/`、`/v1/videos` 和 Responses 查询。`model.Task.WorkspaceUserId` 记录实际成员，读取路径按该字段隔离，前端 `web/src/features/docs/components/video-docs-guide.tsx` 的个人或团队 Key 文案与行为一致。历史零值任务和 capability URL 的边界仍需按完整上线矩阵复验。
 - `realyu-video` 在提交阶段根据秒数、分辨率和尺寸估算用量，完成阶段尝试用响应事实覆盖。上游若不返回完整事实，候选代码无法证明一定得到精确结算。Google 等插件的完成事实覆盖更少，不能统一宣称所有视频模型精确计费。
 - 未完成真实长任务、超时、取消、重复查询和下载中断的端到端验证。进度 SSE、最终事件、任务查询和内容下载必须作为一个用户流程验收。
 

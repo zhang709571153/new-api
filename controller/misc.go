@@ -48,6 +48,13 @@ func GetStatus(c *gin.Context) {
 	defer common.OptionMapRWMutex.RUnlock()
 
 	legalSetting := system_setting.GetLegalSettings()
+	price := operation_setting.Price
+	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeCNY {
+		// The public recharge price is a CNY face value. Historical USD-unit
+		// storage is converted at the backend wallet boundary and must not leak
+		// a 1-to-7 multiplier into the frontend.
+		price = 1
+	}
 
 	data := gin.H{
 		"version":                     common.Version,
@@ -99,7 +106,7 @@ func GetStatus(c *gin.Context) {
 		"password_login_encryption_enabled": common.PasswordLoginEncryptionEnabled,
 
 		"usd_exchange_rate": operation_setting.USDExchangeRate,
-		"price":             operation_setting.Price,
+		"price":             price,
 		"stripe_unit_price": setting.StripeUnitPrice,
 
 		// 面板启用开关

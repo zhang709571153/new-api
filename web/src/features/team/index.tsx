@@ -245,7 +245,7 @@ export function SupplierOverview() {
                               {member.display_name || member.username}
                             </div>
                             <div className='text-muted-foreground mt-1 text-xs'>
-                              {member.username} ·{' '}
+                              {member.username} · #{member.id} ·{' '}
                               {member.status === 1 ? t('Active') : t('Paused')}
                             </div>
                           </TableCell>

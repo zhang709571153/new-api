@@ -66,6 +66,15 @@ func GetWorkspaceSummary(userID int) (*WorkspaceSummary, error) {
 		return nil, err
 	}
 	result := &WorkspaceSummary{Mode: "personal", BalanceUSD: float64(max(0, user.Quota)) / common.QuotaPerUnit, UsedUSD: float64(user.UsedQuota) / common.QuotaPerUnit, Team: team}
+	usageScope, err := model.ResolveWorkspaceUsageScope(userID)
+	if err != nil {
+		return nil, err
+	}
+	result.WorkspaceUsage, err = model.GetWorkspaceScopedUsage(usageScope)
+	if err != nil {
+		return nil, err
+	}
+	result.UsedUSD = float64(result.WorkspaceUsage.UsedQuota) / common.QuotaPerUnit
 	var available float64
 	var subscriptions []model.SubscriptionSummary
 	if team != nil {
@@ -109,25 +118,12 @@ func GetWorkspaceSummary(userID int) (*WorkspaceSummary, error) {
 				if member.Status != common.UserStatusEnabled || token == nil || token.Status == common.TokenStatusDisabled || owner.Status != common.UserStatusEnabled {
 					result.BalanceUSD = 0
 				}
-				if token != nil {
-					result.WorkspaceUsage, err = model.GetWorkspaceTeamUsage(team.OwnerUserID, token.Id)
-					if err != nil {
-						return nil, err
-					}
-					result.UsedUSD = float64(result.WorkspaceUsage.UsedQuota) / common.QuotaPerUnit
-				} else {
-					result.UsedUSD = 0
-				}
 				return result, nil
 			}
 			tokenRemain := 0
-			tokenUsed := 0
-			tokenID := 0
 			tokenDisabled := true
 			if token != nil {
 				tokenRemain = token.RemainQuota
-				tokenUsed = token.UsedQuota
-				tokenID = token.Id
 				tokenDisabled = token.Status == common.TokenStatusDisabled
 			}
 			result.BalanceUSD = max(0, min(float64(tokenRemain)/common.QuotaPerUnit, available))
@@ -135,20 +131,14 @@ func GetWorkspaceSummary(userID int) (*WorkspaceSummary, error) {
 			if member.Status != common.UserStatusEnabled || tokenDisabled || owner.Status != common.UserStatusEnabled {
 				result.BalanceUSD = 0
 			}
-			result.UsedUSD = float64(tokenUsed) / common.QuotaPerUnit
-			result.WorkspaceUsage, err = model.GetWorkspaceTeamUsage(team.OwnerUserID, tokenID)
-			return result, err
+			return result, nil
 		}
-		if token != nil {
-			result.WorkspaceUsage, err = model.GetWorkspaceTeamUsage(team.OwnerUserID, token.Id)
-			return result, err
-		}
+		return result, nil
 	}
 	if token != nil {
 		result.APIKey = &WorkspaceKey{ID: token.Id, MaskedKey: "sk-" + token.GetMaskedKey(), Status: token.Status}
 	}
-	result.WorkspaceUsage, err = model.GetWorkspaceUsage(0, userID)
-	return result, err
+	return result, nil
 }
 
 func CreateWorkspaceTeam(userID int, name string) (*model.WorkspaceTeam, error) {
@@ -173,6 +163,9 @@ func GetWorkspaceTeamView(userID int, adminTeamID int) (*WorkspaceTeamView, erro
 			return nil, err
 		}
 		team = found
+	}
+	if team.ClosedAt > 0 {
+		return nil, model.ErrWorkspaceClosed
 	}
 	owner, err := model.GetWorkspaceAccountSnapshot(team.OwnerUserID)
 	if err != nil {
@@ -266,7 +259,7 @@ func GetWorkspaceTeamView(userID int, adminTeamID int) (*WorkspaceTeamView, erro
 			row.Status = common.UserStatusDisabled
 			row.BalanceUSD = 0
 		}
-		row.WorkspaceUsage, err = model.GetWorkspaceTeamUsage(owner.Id, token.Id)
+		row.WorkspaceUsage, err = model.GetWorkspaceTeamUsage(team.ID, member.UserID, token.Id)
 		if err != nil {
 			return nil, err
 		}

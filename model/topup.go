@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -20,9 +22,50 @@ type TopUp struct {
 	TradeNo         string  `json:"trade_no" gorm:"unique;type:varchar(255);index"`
 	PaymentMethod   string  `json:"payment_method" gorm:"type:varchar(50)"`
 	PaymentProvider string  `json:"payment_provider" gorm:"type:varchar(50);default:''"`
-	CreateTime      int64   `json:"create_time"`
-	CompleteTime    int64   `json:"complete_time"`
-	Status          string  `json:"status"`
+	// Currency is the user-facing face-value currency of the order. New RealYu
+	// ZPay orders use CNY directly. Empty values are legacy orders whose Amount
+	// field contains the historical internal USD face value.
+	Currency     string `json:"currency,omitempty" gorm:"type:varchar(8);default:''"`
+	CreateTime   int64  `json:"create_time"`
+	CompleteTime int64  `json:"complete_time"`
+	Status       string `json:"status"`
+	// Source fields retain the frozen DC9 order state for audit and idempotency.
+	// They are populated only by the migration adapter for historical rows and
+	// do not affect the live payment decision path.
+	ProviderPayload    string  `json:"-" gorm:"type:text"`
+	SourceStatus       string  `json:"-" gorm:"type:varchar(32);default:''"`
+	SourceOrderType    string  `json:"-" gorm:"type:varchar(32);default:''"`
+	SourcePaymentType  string  `json:"-" gorm:"type:varchar(32);default:''"`
+	SourcePaidAt       int64   `json:"-" gorm:"default:0"`
+	SourceFailedAt     int64   `json:"-" gorm:"default:0"`
+	SourceRefundAt     int64   `json:"-" gorm:"default:0"`
+	SourceRefundAmount float64 `json:"-" gorm:"default:0"`
+	SourceBonusAmount  float64 `json:"-" gorm:"default:0"`
+}
+
+// creditedQuotaForTopUp converts a newly created CNY face-value order into the
+// existing wallet quota unit exactly once. Historical rows keep their old
+// Amount semantics and therefore remain byte-for-byte compatible with the
+// frozen snapshot.
+func creditedQuotaForTopUp(topUp *TopUp) (int, error) {
+	if topUp == nil {
+		return 0, ErrInvalidTopUpQuota
+	}
+	amount := decimal.NewFromInt(topUp.Amount)
+	if strings.EqualFold(strings.TrimSpace(topUp.Currency), "CNY") {
+		rate := operation_setting.USDExchangeRate
+		if rate <= 0 {
+			return 0, ErrInvalidTopUpQuota
+		}
+		amount = amount.Div(decimal.NewFromFloat(rate))
+	}
+	quota, err := common.WalletQuotaFromDecimalStrict(
+		amount.Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
+	)
+	if err != nil || quota <= 0 {
+		return 0, ErrInvalidTopUpQuota
+	}
+	return quota, nil
 }
 
 const (
@@ -204,18 +247,20 @@ func RechargeEpay(tradeNo string, actualPaymentMethod string, callerIp string) (
 			topUp.PaymentMethod = actualPaymentMethod
 		}
 		var quotaErr error
-		quotaToAdd, quotaErr = common.WalletQuotaFromDecimalStrict(
-			decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
-		)
-		if quotaErr != nil || quotaToAdd <= 0 {
-			return ErrInvalidTopUpQuota
+		quotaToAdd, quotaErr = creditedQuotaForTopUp(topUp)
+		if quotaErr != nil {
+			return quotaErr
 		}
 		topUp.CompleteTime = common.GetTimestamp()
 		topUp.Status = common.TopUpStatusSuccess
 		if err := tx.Save(topUp).Error; err != nil {
 			return err
 		}
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
+		if err := creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil); err != nil {
+			return err
+		}
+		_, err = RecordAffiliateRebateForTopUpTx(tx, topUp)
+		return err
 	})
 	if err != nil {
 		if !errors.Is(err, ErrTopUpNotFound) && !errors.Is(err, ErrPaymentMethodMismatch) && !errors.Is(err, ErrTopUpStatusInvalid) {
@@ -273,9 +318,13 @@ func Recharge(referenceId string, customerId string, callerIp string) (err error
 		if err != nil || quota <= 0 {
 			return ErrInvalidTopUpQuota
 		}
-		return creditTopUpQuota(tx, topUp.UserId, quota, map[string]any{
+		if err := creditTopUpQuota(tx, topUp.UserId, quota, map[string]any{
 			"stripe_customer": customerId,
-		})
+		}); err != nil {
+			return err
+		}
+		_, err = RecordAffiliateRebateForTopUpTx(tx, topUp)
+		return err
 	})
 
 	if err != nil {
@@ -478,21 +527,19 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 			return common.NewMessage("Order is not pending payment and cannot be completed")
 		}
 
-		// 计算应充值额度：
-		// - Stripe 订单：Money 代表经分组倍率换算后的美元数量，直接 * QuotaPerUnit
-		// - 其他订单（如易支付）：Amount 为美元数量，* QuotaPerUnit
+		// 计算应充值额度。Stripe 仍按其美元结算字段入账。易支付订单由
+		// creditedQuotaForTopUp 处理，新 CNY 订单按人民币面值转换一次，
+		// 历史空 Currency 订单继续按旧 Amount 语义处理。
 		var quotaErr error
 		if topUp.PaymentProvider == PaymentProviderStripe {
 			quotaToAdd, quotaErr = common.WalletQuotaFromDecimalStrict(
 				decimal.NewFromFloat(topUp.Money).Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
 			)
 		} else {
-			quotaToAdd, quotaErr = common.WalletQuotaFromDecimalStrict(
-				decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
-			)
+			quotaToAdd, quotaErr = creditedQuotaForTopUp(topUp)
 		}
-		if quotaErr != nil || quotaToAdd <= 0 {
-			return ErrInvalidTopUpQuota
+		if quotaErr != nil {
+			return quotaErr
 		}
 
 		// 标记完成
@@ -580,7 +627,11 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 			}
 		}
 
-		return creditTopUpQuota(tx, topUp.UserId, quota, updateFields)
+		if err := creditTopUpQuota(tx, topUp.UserId, quota, updateFields); err != nil {
+			return err
+		}
+		_, err = RecordAffiliateRebateForTopUpTx(tx, topUp)
+		return err
 	})
 
 	if err != nil {
@@ -638,7 +689,11 @@ func RechargeWaffo(tradeNo string, callerIp string) (err error) {
 			return err
 		}
 
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
+		if err := creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil); err != nil {
+			return err
+		}
+		_, err = RecordAffiliateRebateForTopUpTx(tx, topUp)
+		return err
 	})
 
 	if err != nil {
@@ -698,7 +753,11 @@ func RechargeWaffoPancake(tradeNo string) (err error) {
 			return err
 		}
 
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
+		if err := creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil); err != nil {
+			return err
+		}
+		_, err = RecordAffiliateRebateForTopUpTx(tx, topUp)
+		return err
 	})
 
 	if err != nil {

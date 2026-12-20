@@ -63,7 +63,7 @@ describe('log cost display', () => {
       currency: { ...currency, quotaDisplayType: 'CNY', usdExchangeRate: 7 },
     })
     renderCost({ quota: 5000, other: { billing_source: 'wallet' } })
-    expect(screen.getByText('¥0.07')).toBeVisible()
+    expect(screen.getByText('¥0.01')).toBeVisible()
   })
   test('preserves the smallest CNY quota deduction without truncating it to zero', () => {
     const currency = useSystemConfigStore.getState().config.currency
@@ -71,7 +71,7 @@ describe('log cost display', () => {
       currency: { ...currency, quotaDisplayType: 'CNY', usdExchangeRate: 7 },
     })
     renderCost({ quota: 1, other: null })
-    expect(screen.getByText('¥0.000014')).toBeVisible()
+    expect(screen.getByText('¥0.000002')).toBeVisible()
   })
   test.each([
     { consumed: 12500, expected: '$0.025' },

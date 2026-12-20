@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, useMemo } from 'react'
 
 import { useStatus } from '@/hooks/use-status'
+import { isAnnouncementActive } from '@/lib/announcements'
 import { getNotice } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useNotificationStore } from '@/stores/notification-store'
@@ -85,10 +86,9 @@ export function useNotifications() {
   const announcementsEnabled = status?.announcements_enabled ?? false
   const announcements = useMemo<Record<string, unknown>[]>(() => {
     if (!announcementsEnabled) return []
-    return ((status?.announcements || []) as Record<string, unknown>[]).slice(
-      0,
-      20
-    )
+    return ((status?.announcements || []) as Record<string, unknown>[])
+      .filter((item) => isAnnouncementActive(item))
+      .slice(0, 20)
   }, [announcementsEnabled, status?.announcements])
 
   // Notification store

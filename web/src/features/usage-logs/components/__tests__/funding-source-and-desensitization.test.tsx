@@ -148,21 +148,21 @@ describe('Usage logs funding_source badges and non-admin desensitization', () =>
       zhLabel: '团队套餐',
       enLabel: 'Team Plan',
       consumed: 10000,
-      expectedCny: '¥0.14',
+      expectedCny: '¥0.02',
     },
     {
       fundingSource: 'personal_subscription',
       zhLabel: '个人套餐',
       enLabel: 'Personal Plan',
       consumed: 5000,
-      expectedCny: '¥0.07',
+      expectedCny: '¥0.01',
     },
     {
       fundingSource: 'personal_wallet',
       zhLabel: '个人钱包',
       enLabel: 'Personal Wallet',
       consumed: undefined,
-      expectedCny: '¥0.07',
+      expectedCny: '¥0.01',
     },
   ] as const)(
     'renders $fundingSource badge in CNY cost display and details dialog',
@@ -283,7 +283,7 @@ describe('Usage logs funding_source badges and non-admin desensitization', () =>
     // Regular user sees tokens, cache, reasoning, service_tier, CNY cost, funding_source, and estimated marker
     for (const surface of [desktop, mobile]) {
       expect(within(surface).getByText('团队套餐')).toBeVisible()
-      expect(within(surface).getByText('¥0.07')).toBeVisible()
+      expect(within(surface).getByText('¥0.01')).toBeVisible()
       expect(within(surface).getByText('priority')).toBeVisible()
       expect(within(surface).getByText(/推理\s*250/)).toBeVisible()
       expect(within(surface).getByText('估算用量')).toBeVisible()
@@ -321,5 +321,45 @@ describe('Usage logs funding_source badges and non-admin desensitization', () =>
     const adminRow = getLogCsvRow(sensitiveLog, true, i18next.t)
     expect(adminHeaders).toContain(i18next.t('Channel'))
     expect(adminRow.join(',')).toContain('#88 upstream-secret-supplier')
+  })
+
+  it('shows the workspace member while retaining the funding owner in the tooltip', () => {
+    const log = usageLogSchema.parse({
+      id: 43,
+      user_id: 7,
+      workspace_user_id: 11,
+      workspace_username: 'member-alice',
+      workspace_display_name: 'Alice team member',
+      funding_user_id: 7,
+      funding_team_id: 5,
+      created_at: 1788840000,
+      type: 2,
+      content: '',
+      model_name: 'gpt-6-astra',
+      username: 'team-owner',
+      channel: 88,
+      channel_name: 'upstream-secret-supplier',
+      token_name: 'team-key',
+      group: 'default',
+      quota: 5000,
+      other: '{}',
+    })
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    clients.push(client)
+    client.setQueryData(['status'], {})
+    client.setQueryData(['pricing'], { data: [], vendors: [] })
+
+    render(
+      <QueryClientProvider client={client}>
+        <UsageLogsProvider>
+          <DesktopAndMobileHarness log={log} isAdmin />
+        </UsageLogsProvider>
+      </QueryClientProvider>
+    )
+
+    expect(screen.getAllByText('Alice team member').length).toBeGreaterThan(0)
   })
 })

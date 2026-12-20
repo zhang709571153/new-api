@@ -965,6 +965,10 @@ func retrieveTaskPluginResponse(c *gin.Context, deps pluginProtocolBridgeDeps) {
 		respondPluginProtocolError(c, http.StatusInternalServerError, "task_protocol_error", "Task protocol request failed")
 		return
 	}
+	if exists && !model.TaskAccessibleToWorkspace(task, c.GetInt("workspace_user_id")) {
+		writeTaskPluginResponseNotFound(c, responseID, "scope_mismatch")
+		return
+	}
 	if !exists || task == nil {
 		writeTaskPluginResponseNotFound(c, responseID, "missing")
 		return

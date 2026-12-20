@@ -275,7 +275,15 @@ type SubscriptionOrder struct {
 	CreateTime      int64  `json:"create_time"`
 	CompleteTime    int64  `json:"complete_time"`
 
-	ProviderPayload string `json:"provider_payload" gorm:"type:text"`
+	ProviderPayload    string  `json:"-" gorm:"type:text"`
+	SourceStatus       string  `json:"-" gorm:"type:varchar(32);default:''"`
+	SourceOrderType    string  `json:"-" gorm:"type:varchar(32);default:''"`
+	SourcePaymentType  string  `json:"-" gorm:"type:varchar(32);default:''"`
+	SourcePaidAt       int64   `json:"-" gorm:"default:0"`
+	SourceFailedAt     int64   `json:"-" gorm:"default:0"`
+	SourceRefundAt     int64   `json:"-" gorm:"default:0"`
+	SourceRefundAmount float64 `json:"-" gorm:"default:0"`
+	SourceBonusAmount  float64 `json:"-" gorm:"default:0"`
 }
 
 func NewSubscriptionOrderSnapshot(userId int, plan *SubscriptionPlan, tradeNo, paymentMethod, paymentProvider, teamName string) *SubscriptionOrder {
@@ -318,12 +326,9 @@ func NewSubscriptionOrderSnapshot(userId int, plan *SubscriptionPlan, tradeNo, p
 	}
 }
 
-func GetUserSubscriptionOrders(userId int) ([]SubscriptionOrder, map[int]string, error) {
-	if userId <= 0 {
-		return []SubscriptionOrder{}, map[int]string{}, nil
-	}
+func getSubscriptionOrders(query *gorm.DB) ([]SubscriptionOrder, map[int]string, error) {
 	var orders []SubscriptionOrder
-	if err := DB.Where("user_id = ?", userId).Order("id desc").Find(&orders).Error; err != nil {
+	if err := query.Order("id desc").Find(&orders).Error; err != nil {
 		return nil, nil, err
 	}
 	planIDs := make([]int, 0, len(orders))
@@ -350,6 +355,17 @@ func GetUserSubscriptionOrders(userId int) ([]SubscriptionOrder, map[int]string,
 		}
 	}
 	return orders, titles, nil
+}
+
+func GetUserSubscriptionOrders(userId int) ([]SubscriptionOrder, map[int]string, error) {
+	if userId <= 0 {
+		return []SubscriptionOrder{}, map[int]string{}, nil
+	}
+	return getSubscriptionOrders(DB.Where("user_id = ?", userId))
+}
+
+func GetAllSubscriptionOrders() ([]SubscriptionOrder, map[int]string, error) {
+	return getSubscriptionOrders(DB.Model(&SubscriptionOrder{}))
 }
 
 func (o *SubscriptionOrder) Insert() error {
@@ -908,6 +924,12 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 			order.PaymentMethod = actualPaymentMethod
 		}
 		if err := tx.Save(&order).Error; err != nil {
+			return err
+		}
+		// Merchant subscription payments participate in the same invitation
+		// rebate transaction. Balance-funded and admin paths are excluded by
+		// RecordAffiliateRebateTx's provider guard.
+		if _, err := RecordAffiliateRebateTx(tx, order.UserId, order.PaymentProvider, order.Money, order.Currency, "subscription", order.Id, order.TradeNo); err != nil {
 			return err
 		}
 		logUserId = order.UserId
@@ -1851,7 +1873,8 @@ func PreConsumeTeamSubscription(requestId string, teamId int, actorUserId int, a
 			if sub.WeeklyAmount > 0 && sub.WeeklyAmount-sub.WeeklyUsed < amount {
 				continue
 			}
-			if sub.AmountTotal > 0 && sub.AmountTotal-usedBefore < amount {
+			teamPool := sub.TeamId == team.ID || sub.Source == "workspace_admin"
+			if !teamPool && sub.AmountTotal > 0 && sub.AmountTotal-usedBefore < amount {
 				continue
 			}
 
@@ -1959,7 +1982,8 @@ func CanTeamMemberUseFreeModel(teamId int, actorUserId int) (bool, error) {
 		if sub.WeeklyAmount > 0 && sub.WeeklyAmount-sub.WeeklyUsed <= 0 {
 			continue
 		}
-		if sub.AmountTotal > 0 && sub.AmountTotal-sub.AmountUsed <= 0 {
+		teamPool := sub.TeamId == team.ID || sub.Source == "workspace_admin"
+		if !teamPool && sub.AmountTotal > 0 && sub.AmountTotal-sub.AmountUsed <= 0 {
 			continue
 		}
 		memberCopy := member
@@ -2179,10 +2203,11 @@ func postConsumeSubscriptionDeltaTx(tx *gorm.DB, id int, delta, requestWeek int6
 	reserve := len(reserveOptions) > 0 && reserveOptions[0]
 	now := getDBTimestampTx(tx)
 	sub.RefreshWeeklyWindow(now)
-	if reserve && delta > 0 && ((sub.AmountTotal > 0 && newUsed > sub.AmountTotal) || (sub.WeeklyAmount > 0 && (requestWeek != sub.WeeklyResetAt || sub.WeeklyAmount-sub.WeeklyUsed < delta))) {
+	teamPool := sub.TeamId > 0 || (sub.Source == "workspace_admin" && record != nil && record.TeamId > 0)
+	if reserve && delta > 0 && ((!teamPool && sub.AmountTotal > 0 && newUsed > sub.AmountTotal) || (sub.WeeklyAmount > 0 && (requestWeek != sub.WeeklyResetAt || sub.WeeklyAmount-sub.WeeklyUsed < delta))) {
 		return errors.New("subscription quota insufficient: month or week allowance exhausted")
 	}
-	if sub.WeeklyAmount == 0 && sub.AmountTotal > 0 && newUsed > sub.AmountTotal {
+	if !teamPool && sub.WeeklyAmount == 0 && sub.AmountTotal > 0 && newUsed > sub.AmountTotal {
 		return fmt.Errorf("subscription used exceeds total, used=%d total=%d", newUsed, sub.AmountTotal)
 	}
 	if err := adjustTeamMemberWeeklyUsedTx(tx, record, sub.WeeklyResetAt, delta, reserve, now); err != nil {
@@ -2251,9 +2276,10 @@ func SettleUserSubscriptionDelta(userSubscriptionId int, delta int64, requestIDs
 		}
 		currentUsed := max(sub.AmountUsed, 0)
 		newUsed := currentUsed
+		teamPool := sub.TeamId > 0 || (sub.Source == "workspace_admin" && recordPtr != nil && recordPtr.TeamId > 0)
 		if delta > 0 {
 			limit := int64(math.MaxInt64)
-			if sub.AmountTotal > 0 {
+			if !teamPool && sub.AmountTotal > 0 {
 				limit = sub.AmountTotal
 			}
 			newUsed += min(delta, max(limit-currentUsed, 0))

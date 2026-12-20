@@ -287,7 +287,8 @@ func TestAlibabaResponsesProtocol(t *testing.T) {
 		assert.NotContains(t, text, "upstream.example")
 		metadata, ok := response["metadata"].(map[string]string)
 		require.True(t, ok)
-		assert.Equal(t, "ali", metadata["vendor"])
+		assert.Equal(t, "completed", metadata["task_status"])
+		assert.NotContains(t, metadata, "vendor")
 	})
 
 	t.Run("does not fall back to the upstream URL when the host artifact is absent", func(t *testing.T) {

@@ -15,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relay"
+	taskjsplugin "github.com/QuantumNous/new-api/relay/channel/task/jsplugin"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/requestplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -151,34 +152,89 @@ func serveTaskPluginImageProtocol(c *gin.Context, pinned pluginruntime.PinnedEnd
 		respondPluginProtocolError(c, http.StatusInternalServerError, "task_protocol_error", "Task protocol request failed")
 		return
 	}
-	if _, present := response["created"]; !present {
-		createdAt := task.CreatedAt
-		if createdAt == 0 {
-			createdAt = task.SubmitTime
-		}
-		response["created"] = createdAt
+	publicResponse, sanitizeErr := sanitizeTaskPluginImageResponse(pinned, task, data, taskPluginImageResponseFormat(protocolRequest), deps)
+	if sanitizeErr != nil {
+		logger.LogWarn(c, common.LogText("task protocol image response rejected: %s", sanitizeErr.Error()))
+		taskErr = service.TaskErrorWrapperLocal(errors.New("image content unavailable"), "image_content_unavailable", http.StatusBadGateway)
+		respondTaskPluginImageError(c, taskErr)
+		return
 	}
-	// response_format is host-owned: the plugin renders upstream URLs and the
-	// host inlines each image when the client asked for Base64.
-	if taskPluginImageResponseFormat(protocolRequest) == "b64_json" {
-		for _, entry := range data {
-			item, isObject := entry.(map[string]any)
-			if !isObject {
-				continue
-			}
-			url, _ := item["url"].(string)
-			if existing, _ := item["b64_json"].(string); strings.TrimSpace(url) == "" || existing != "" {
-				continue
-			}
-			_, encoded, downloadErr := deps.downloadImage(url)
-			if downloadErr != nil {
-				logger.LogWarn(c, common.LogText("task protocol image download failed; returning the upstream URL instead of b64_json: %s", common.MaskSensitiveInfo(downloadErr.Error(), common.UpstreamAddresses(c)...)))
-				continue
-			}
-			item["b64_json"] = encoded
-		}
+	c.JSON(http.StatusOK, publicResponse)
+}
+
+// sanitizeTaskPluginImageResponse projects the plugin result onto the small
+// public Images contract. URL responses always point to a host artifact
+// capability. Base64 responses never retain the source URL, and a failed
+// download closes the request instead of leaking a signed provider URL.
+func sanitizeTaskPluginImageResponse(
+	pinned pluginruntime.PinnedEndpoint,
+	task *model.Task,
+	data []any,
+	responseFormat string,
+	deps pluginProtocolBridgeDeps,
+) (map[string]any, error) {
+	if task == nil || pinned.Plugin == nil {
+		return nil, errors.New("image task or plugin is unavailable")
 	}
-	c.JSON(http.StatusOK, response)
+	if responseFormat == "" {
+		responseFormat = "url"
+	}
+	if responseFormat != "url" && responseFormat != "b64_json" {
+		return nil, errors.New("unsupported image response format")
+	}
+	createdAt := task.CreatedAt
+	if createdAt == 0 {
+		createdAt = task.SubmitTime
+	}
+	publicData := make([]any, 0, len(data))
+	var artifacts map[string]any
+	if responseFormat == "url" {
+		projected, err := taskjsplugin.RendererArtifacts(pinned.Plugin, task, deps.artifactContentURL)
+		if err != nil {
+			return nil, err
+		}
+		artifacts = projected
+	}
+	for index, entry := range data {
+		item, ok := entry.(map[string]any)
+		if !ok {
+			return nil, errors.New("image data item must be an object")
+		}
+		publicItem := make(map[string]any)
+		if revisedPrompt, ok := item["revised_prompt"].(string); ok && len(revisedPrompt) <= 4096 {
+			publicItem["revised_prompt"] = revisedPrompt
+		}
+		if responseFormat == "b64_json" {
+			encoded, _ := item["b64_json"].(string)
+			encoded = strings.TrimSpace(encoded)
+			if encoded == "" {
+				url, _ := item["url"].(string)
+				url = strings.TrimSpace(url)
+				if url == "" {
+					return nil, errors.New("image item has no content")
+				}
+				var downloadErr error
+				_, encoded, downloadErr = deps.downloadImage(url)
+				if downloadErr != nil || strings.TrimSpace(encoded) == "" {
+					return nil, errors.New("image download failed")
+				}
+			}
+			publicItem["b64_json"] = encoded
+		} else {
+			artifactKey := fmt.Sprintf("image-%d", index+1)
+			artifact, ok := artifacts[artifactKey].(map[string]any)
+			if !ok {
+				return nil, errors.New("image artifact is unavailable")
+			}
+			url, ok := artifact["url"].(string)
+			if !ok || strings.TrimSpace(url) == "" {
+				return nil, errors.New("image artifact URL is unavailable")
+			}
+			publicItem["url"] = url
+		}
+		publicData = append(publicData, publicItem)
+	}
+	return map[string]any{"created": createdAt, "data": publicData}, nil
 }
 
 // waitTaskPluginImageTask polls an asynchronous image task inside the client

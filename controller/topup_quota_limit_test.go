@@ -86,19 +86,22 @@ func TestCNYFaceValueTopUp(t *testing.T) {
 		require.NoError(t, common.UpdateTopupGroupRatioByJSONString(oldRatios))
 	})
 	common.QuotaPerUnit = 500000
+	// Keep the legacy price intentionally non-one to prove that CNY checkout
+	// uses the face value and never applies the old 1-to-7 multiplier.
 	operation_setting.Price, operation_setting.USDExchangeRate = 7, 7
 	operation_setting.GetGeneralSetting().QuotaDisplayType = operation_setting.QuotaDisplayTypeCNY
 	operation_setting.GetPaymentSetting().AmountDiscount = map[int]float64{}
 	require.NoError(t, common.UpdateTopupGroupRatioByJSONString(`{"default":1}`))
-	// The API continues to accept internal USD; CNY is applied once at the UI boundary.
-	for _, amountUSD := range []int64{1, 10, 100} {
-		t.Run(fmt.Sprintf("usd_%d", amountUSD), func(t *testing.T) {
-			quota, err := getTopUpQuota(amountUSD)
+	// The API accepts CNY face values. The wallet stores the historical
+	// USD-equivalent quota unit and converts it once at settlement.
+	for _, amountCNY := range []int64{5, 10, 100} {
+		t.Run(fmt.Sprintf("cny_%d", amountCNY), func(t *testing.T) {
+			quota, err := getTopUpQuota(amountCNY)
 			require.NoError(t, err)
-			paidCNY := getPayMoney(amountUSD, "default")
+			paidCNY := getPayMoney(amountCNY, "default")
 			creditedCNY := float64(quota) / common.QuotaPerUnit * operation_setting.USDExchangeRate
-			assert.Equal(t, float64(amountUSD)*7, paidCNY)
-			assert.Equal(t, paidCNY, creditedCNY)
+			assert.Equal(t, float64(amountCNY), paidCNY)
+			assert.InDelta(t, float64(amountCNY), creditedCNY, 0.00001)
 		})
 	}
 }

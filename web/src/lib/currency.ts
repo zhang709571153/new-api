@@ -649,3 +649,55 @@ export function formatLocalCurrencyAmount(
 
   return formatCurrencyValue(amount, merged, meta)
 }
+
+/**
+ * Format a DC9 usage amount that is already denominated in CNY.
+ *
+ * Historical DC9 usage was imported into New API's quota column using
+ * `quotaPerUnit` as a storage scale. The usage value itself is the customer
+ * charge in CNY, so it must not pass through `usdExchangeRate` again. This
+ * helper deliberately uses a fixed CNY formatter and is for consumption,
+ * usage logs, and usage charts only. Account balance and plan allowance
+ * display continue to use the configured balance formatter.
+ */
+export function formatDC9UsageCNY(
+  amountCNY: number | null | undefined,
+  options?: CurrencyFormatOptions
+): string {
+  if (amountCNY == null || Number.isNaN(amountCNY)) return '-'
+
+  const merged = mergeOptions(options)
+  return formatCurrencyValue(amountCNY, merged, {
+    kind: 'currency',
+    symbol: '¥',
+    currencyCode: 'CNY',
+    exchangeRate: 1,
+  })
+}
+
+/**
+ * Format a usage amount using the active site currency while preserving the
+ * DC9 CNY baseline. Non-CNY configurations retain their native New API
+ * behavior for shared components and tests.
+ */
+export function formatDC9UsageAmount(
+  amount: number | null | undefined,
+  options?: CurrencyFormatOptions
+): string {
+  if (amount == null || Number.isNaN(amount)) return '-'
+  const { config } = getCurrencyDisplay()
+  if (config.quotaDisplayType === 'CNY') {
+    return formatDC9UsageCNY(amount, options)
+  }
+  return formatCurrencyFromUSD(amount, options)
+}
+
+/** Convert a raw quota value from the DC9 usage ledger to CNY. */
+export function formatDC9UsageFromQuota(
+  quota: number | null | undefined,
+  options?: CurrencyFormatOptions
+): string {
+  if (quota == null || Number.isNaN(quota)) return '-'
+  const { config } = getCurrencyDisplay()
+  return formatDC9UsageAmount(quota / config.quotaPerUnit, options)
+}

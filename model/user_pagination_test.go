@@ -64,3 +64,21 @@ func TestSearchUsersSortsBeforePagination(t *testing.T) {
 	assert.Equal(t, int64(42), total)
 	assert.Equal(t, []int{21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40}, collectUserIDs(users))
 }
+
+func TestUserRegistrationSiteFilters(t *testing.T) {
+	truncateTables(t)
+	insertUsersForPaginationTest(t, 3)
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", 1).Update("registration_site", "main.example").Error)
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", 2).Update("registration_site", "iplk.example").Error)
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", 3).Update("registration_site", "mirror.example").Error)
+
+	users, total, err := GetAllUsersByRegistrationSite(&common.PageInfo{Page: 1, PageSize: 20}, "iplk.example", NewUserSortOptions("id", "asc"))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	assert.Equal(t, []int{2}, collectUserIDs(users))
+
+	users, total, err = SearchUsersByRegistrationSite("mirror", "", nil, nil, "mirror.example", 0, 20, NewUserSortOptions("id", "asc"))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	assert.Equal(t, []int{3}, collectUserIDs(users))
+}

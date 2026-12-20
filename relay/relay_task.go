@@ -123,7 +123,7 @@ func ResolveOriginTask(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskErr
 	}
 
 	// 查找原始任务
-	originTask, exist, err := model.GetByTaskId(info.UserId, info.OriginTaskID)
+	originTask, exist, err := model.GetByTaskScope(info.UserId, info.WorkspaceUserId, info.OriginTaskID)
 	if err != nil {
 		return service.TaskErrorWrapper(err, "get_origin_task_failed", http.StatusInternalServerError, common.UpstreamAddresses(c)...)
 	}
@@ -154,6 +154,13 @@ func ResolveOriginTask(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskErr
 	if ch.Status != common.ChannelStatusEnabled {
 		return service.TaskErrorWrapperLocal(errors.New("the channel of the origin task is disabled"), "task_channel_disable", http.StatusBadRequest)
 	}
+	// Remix requests skip the normal submit distribution because their model
+	// and channel come from the origin task. A migrated Type 60/61 channel
+	// therefore needs its setting-provided task plugin pinned here before
+	// RelayTaskSubmit resolves the adaptor. Without this, GetTaskPlatform only
+	// sees the numeric channel type (60/61), and a realyu-video channel can be
+	// rejected as an unknown platform.
+	pinOriginTaskPluginContext(c, ch)
 	info.LockedChannel = ch
 
 	if originTask.ChannelId != info.ChannelId {
@@ -202,6 +209,30 @@ func ResolveOriginTask(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskErr
 	}
 
 	return nil
+}
+
+func pinOriginTaskPluginContext(c *gin.Context, ch *model.Channel) {
+	if c == nil || ch == nil || (ch.Type != constant.ChannelTypeNewAPI && ch.Type != constant.ChannelTypeTaskPlugin) {
+		return
+	}
+	pluginKey := strings.TrimSpace(ch.GetSetting().TaskPluginKey)
+	if pluginKey == "" {
+		return
+	}
+	// A declarative route or shared endpoint has already selected the exact
+	// plugin generation. Preserve that choice and its pinned provider.
+	if c.GetString("expected_task_plugin_key") != "" {
+		return
+	}
+	for _, key := range []string{jsplugin.ContextKeyPinnedPlugin, jsplugin.ContextKeyPinnedEndpoint, jsplugin.ContextKeyPinnedRoute} {
+		if _, exists := c.Get(key); exists {
+			return
+		}
+	}
+	c.Set("expected_task_plugin_key", pluginKey)
+	c.Set("task_plugin_key", pluginKey)
+	c.Set("platform", pluginKey)
+	service.AppendTaskPluginIdentityFilter(c, pluginKey)
 }
 
 // ApplyChannelPin copies plugin-declared origin-task facts from the prepare
@@ -569,7 +600,7 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 	}
 	userId := c.GetInt("id")
 
-	originTask, exist, err := model.GetByTaskId(userId, taskId)
+	originTask, exist, err := model.GetByTaskScope(userId, c.GetInt("workspace_user_id"), taskId)
 	if err != nil {
 		taskResp = service.TaskErrorWrapper(err, "get_task_failed", http.StatusInternalServerError)
 		return

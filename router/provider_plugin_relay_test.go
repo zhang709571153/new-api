@@ -142,7 +142,11 @@ func newRelayHarness(t *testing.T) *relayHarness {
 		common.MemoryCacheEnabled, common.LogConsumeEnabled, common.BatchUpdateEnabled, constant.StreamingTimeout = previousMemory, previousLog, previousBatch, previousTimeout
 	})
 	service.InitHttpClient()
-	user := model.User{Username: "provider-relay", Status: common.UserStatusEnabled, Group: "default", Quota: 100_000_000}
+	// This harness exercises relay/plugin behavior. Keep the account-level
+	// concurrency guard disabled so transport refresh tests can fan out more
+	// requests than the production default of five. Dedicated middleware tests
+	// cover the account limit itself.
+	user := model.User{Username: "provider-relay", Status: common.UserStatusEnabled, Group: "default", Quota: 100_000_000, Concurrency: 100}
 	require.NoError(t, model.DB.Create(&user).Error)
 	token := model.Token{UserId: user.Id, Key: relayTestToken, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 100_000_000, Group: "default"}
 	require.NoError(t, model.DB.Create(&token).Error)

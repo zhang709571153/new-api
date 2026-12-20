@@ -26,7 +26,7 @@ import type { QuotaDataItem } from '@/features/dashboard/types'
 import { formatRealYuTokens } from '@/features/workspace/realyu-format'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatCurrencyFromUSD } from '@/lib/currency'
+import { formatDC9UsageAmount } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -36,7 +36,7 @@ type TrendChartMode = 'line' | 'bar'
 interface DailyBucket {
   dateKey: string
   shortLabel: string
-  costUsd: number
+  costCny: number
   requests: number
   tokens: number
 }
@@ -121,7 +121,7 @@ export function WorkspaceUsageTrendCard({
       const bucket: DailyBucket = {
         dateKey,
         shortLabel: formatShortMonthDay(dateKey),
-        costUsd: 0,
+        costCny: 0,
         requests: 0,
         tokens: 0,
       }
@@ -134,7 +134,7 @@ export function WorkspaceUsageTrendCard({
       const dateKey = formatLocalDayKey(item.created_at * 1000)
       const bucket = map.get(dateKey)
       if (!bucket) continue
-      bucket.costUsd += Math.max(0, Number(item.quota || 0)) / quotaPerUnit
+      bucket.costCny += Math.max(0, Number(item.quota || 0)) / quotaPerUnit
       bucket.requests += Math.max(0, Number(item.count || 0))
       bucket.tokens += Math.max(0, Number(item.token_used || 0))
     }
@@ -146,38 +146,34 @@ export function WorkspaceUsageTrendCard({
     () =>
       buckets.reduce(
         (acc, b) => ({
-          costUsd: acc.costUsd + b.costUsd,
+          costCny: acc.costCny + b.costCny,
           requests: acc.requests + b.requests,
           tokens: acc.tokens + b.tokens,
         }),
-        { costUsd: 0, requests: 0, tokens: 0 }
+        { costCny: 0, requests: 0, tokens: 0 }
       ),
     [buckets]
   )
 
   const getMetricValue = (b: {
-    costUsd: number
+    costCny: number
     requests: number
     tokens: number
   }): number => {
     if (metric === 'spending') {
-      const rate =
-        currency?.quotaDisplayType === 'CNY'
-          ? Number(currency?.usdExchangeRate || 7)
-          : 1
-      return b.costUsd * rate
+      return b.costCny
     }
     if (metric === 'requests') return b.requests
     return b.tokens
   }
 
   const formatMetricText = (b: {
-    costUsd: number
+    costCny: number
     requests: number
     tokens: number
   }): string => {
     if (metric === 'spending') {
-      return formatCurrencyFromUSD(b.costUsd, { locale, digitsSmall: 4 })
+      return formatDC9UsageAmount(b.costCny, { locale, digitsSmall: 4 })
     }
     if (metric === 'requests') {
       return formatNumber(b.requests, locale)
@@ -538,7 +534,7 @@ export function WorkspaceUsageTrendCard({
                     {formatNumber(b.tokens, locale)}
                   </td>
                   <td className='py-1.5 text-right'>
-                    {formatCurrencyFromUSD(b.costUsd, {
+                    {formatDC9UsageAmount(b.costCny, {
                       locale,
                       digitsSmall: 4,
                     })}

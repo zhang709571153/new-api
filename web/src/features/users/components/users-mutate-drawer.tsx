@@ -579,6 +579,16 @@ export function UsersMutateDrawer({
                   </p>
 
                   <div className='flex flex-col gap-3'>
+                    <div>
+                      <Label className='text-muted-foreground text-xs'>
+                        {t('Registration Site')}
+                      </Label>
+                      <Input
+                        value={currentRow?.registration_site || '-'}
+                        disabled
+                        className='mt-1'
+                      />
+                    </div>
                     {BINDING_FIELDS.map(({ key, label }) => (
                       <div key={key}>
                         <Label className='text-muted-foreground text-xs'>

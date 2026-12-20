@@ -38,7 +38,7 @@ export function PublicLayout(props: PublicLayoutProps) {
 
   if (parentShell === 'authenticated') {
     return props.showMainContainer !== false ? (
-      <div className='mx-auto w-full max-w-7xl px-4 py-6 sm:px-6'>
+      <div className='w-full px-4 py-6 sm:px-6'>
         {props.children}
       </div>
     ) : (
@@ -48,7 +48,7 @@ export function PublicLayout(props: PublicLayoutProps) {
 
   if (parentShell === 'public') {
     return props.showMainContainer !== false ? (
-      <main className='container px-4 py-6 pt-20 md:px-4'>
+      <main className='w-full px-4 py-6 pt-20 md:px-4'>
         {props.children}
       </main>
     ) : (
@@ -71,7 +71,7 @@ export function PublicLayout(props: PublicLayoutProps) {
         />
 
         {props.showMainContainer !== false ? (
-          <main className='container px-4 py-6 pt-20 md:px-4'>
+          <main className='w-full px-4 py-6 pt-20 md:px-4'>
             {props.children}
           </main>
         ) : (

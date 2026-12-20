@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useStatus } from '@/hooks/use-status'
+import { isAnnouncementActive } from '@/lib/announcements'
 
 import type { AnnouncementItem, ApiInfoItem, FAQItem } from '../types'
 
@@ -45,10 +46,12 @@ export function useApiInfo() {
  * Get announcements list
  */
 export function useAnnouncements() {
-  return useStatusData<AnnouncementItem>(
+  const result = useStatusData<AnnouncementItem>(
     'announcements_enabled',
     'announcements'
   )
+  const items = result.items.filter(isAnnouncementActive)
+  return { ...result, items }
 }
 
 /**

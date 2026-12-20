@@ -56,27 +56,34 @@ func sanitizeClickHouseLikePattern(input string) (string, error) {
 }
 
 type Log struct {
-	Id                int    `json:"id" gorm:"index:idx_created_at_id,priority:2;index:idx_user_id_id,priority:2"`
-	UserId            int    `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1"`
-	CreatedAt         int64  `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:1;index:idx_created_at_type"`
-	Type              int    `json:"type" gorm:"index:idx_created_at_type"`
-	Content           string `json:"content"`
-	Username          string `json:"username" gorm:"index;index:index_username_model_name,priority:2;default:''"`
-	TokenName         string `json:"token_name" gorm:"index;default:''"`
-	ModelName         string `json:"model_name" gorm:"index;index:index_username_model_name,priority:1;default:''"`
-	Quota             int    `json:"quota" gorm:"default:0"`
-	PromptTokens      int    `json:"prompt_tokens" gorm:"default:0"`
-	CompletionTokens  int    `json:"completion_tokens" gorm:"default:0"`
-	UseTime           int    `json:"use_time" gorm:"default:0"`
-	IsStream          bool   `json:"is_stream"`
-	ChannelId         int    `json:"channel" gorm:"index"`
-	ChannelName       string `json:"channel_name" gorm:"->"`
-	TokenId           int    `json:"token_id" gorm:"default:0;index"`
-	Group             string `json:"group" gorm:"index"`
-	Ip                string `json:"ip" gorm:"index;default:''"`
-	RequestId         string `json:"request_id,omitempty" gorm:"type:varchar(64);index:idx_logs_request_id;default:''"`
-	UpstreamRequestId string `json:"upstream_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_upstream_request_id;default:''"`
-	Other             string `json:"other"`
+	Id     int `json:"id" gorm:"index:idx_created_at_id,priority:2;index:idx_user_id_id,priority:2"`
+	UserId int `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1"`
+	// UserId is the funding owner. WorkspaceUserID identifies the actual
+	// member whose team key submitted the request.
+	WorkspaceUserID      int    `json:"workspace_user_id,omitempty" gorm:"column:workspace_user_id;index;default:0"`
+	WorkspaceUsername    string `json:"workspace_username,omitempty" gorm:"column:workspace_username;index;default:''"`
+	WorkspaceDisplayName string `json:"workspace_display_name,omitempty" gorm:"column:workspace_display_name;default:''"`
+	FundingUserID        int    `json:"funding_user_id,omitempty" gorm:"column:funding_user_id;index;default:0"`
+	FundingTeamID        int    `json:"funding_team_id,omitempty" gorm:"column:funding_team_id;index;default:0"`
+	CreatedAt            int64  `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:1;index:idx_created_at_type"`
+	Type                 int    `json:"type" gorm:"index:idx_created_at_type"`
+	Content              string `json:"content"`
+	Username             string `json:"username" gorm:"index;index:index_username_model_name,priority:2;default:''"`
+	TokenName            string `json:"token_name" gorm:"index;default:''"`
+	ModelName            string `json:"model_name" gorm:"index;index:index_username_model_name,priority:1;default:''"`
+	Quota                int    `json:"quota" gorm:"default:0"`
+	PromptTokens         int    `json:"prompt_tokens" gorm:"default:0"`
+	CompletionTokens     int    `json:"completion_tokens" gorm:"default:0"`
+	UseTime              int    `json:"use_time" gorm:"default:0"`
+	IsStream             bool   `json:"is_stream"`
+	ChannelId            int    `json:"channel" gorm:"index"`
+	ChannelName          string `json:"channel_name" gorm:"->"`
+	TokenId              int    `json:"token_id" gorm:"default:0;index"`
+	Group                string `json:"group" gorm:"index"`
+	Ip                   string `json:"ip" gorm:"index;default:''"`
+	RequestId            string `json:"request_id,omitempty" gorm:"type:varchar(64);index:idx_logs_request_id;default:''"`
+	UpstreamRequestId    string `json:"upstream_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_upstream_request_id;default:''"`
+	Other                string `json:"other"`
 }
 
 // don't use iota, avoid change log type value
@@ -342,6 +349,25 @@ type RecordConsumeLogParams struct {
 	IsStream         bool              `json:"is_stream"`
 	Group            string            `json:"group"`
 	Other            *LogOther         `json:"other"`
+	WorkspaceUserID  int               `json:"workspace_user_id,omitempty"`
+	FundingTeamID    int               `json:"funding_team_id,omitempty"`
+}
+
+func resolveWorkspaceLogIdentity(userID, workspaceUserID, teamID int) (int, string, string, int) {
+	if workspaceUserID <= 0 {
+		return 0, "", "", 0
+	}
+	var user struct {
+		Id          int    `gorm:"column:id"`
+		Username    string `gorm:"column:username"`
+		DisplayName string `gorm:"column:display_name"`
+	}
+	// A member can be soft-deleted after a historical call. Keep the actor
+	// label available while billing remains attached to the owner.
+	if err := DB.Unscoped().Table("users").Select("id, username, display_name").Where("id = ?", workspaceUserID).First(&user).Error; err != nil {
+		return workspaceUserID, "", "", teamID
+	}
+	return workspaceUserID, user.Username, user.DisplayName, teamID
 }
 
 func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
@@ -359,6 +385,15 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	other := params.Other
 	content := other.setContent(params.Content)
 	otherStr := other.JSONString()
+	workspaceUserID := params.WorkspaceUserID
+	if workspaceUserID <= 0 && c != nil {
+		workspaceUserID = c.GetInt("workspace_user_id")
+	}
+	fundingTeamID := params.FundingTeamID
+	if fundingTeamID <= 0 && c != nil {
+		fundingTeamID = c.GetInt("workspace_team_id")
+	}
+	workspaceUserID, workspaceUsername, workspaceDisplayName, fundingTeamID := resolveWorkspaceLogIdentity(userId, workspaceUserID, fundingTeamID)
 	// 判断是否需要记录 IP
 	needRecordIp := false
 	if settingMap, err := GetUserSetting(userId, false); err == nil {
@@ -367,21 +402,26 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 		}
 	}
 	log := &Log{
-		UserId:           userId,
-		Username:         username,
-		CreatedAt:        createdAt,
-		Type:             LogTypeConsume,
-		Content:          content,
-		PromptTokens:     params.PromptTokens,
-		CompletionTokens: params.CompletionTokens,
-		TokenName:        params.TokenName,
-		ModelName:        params.ModelName,
-		Quota:            params.Quota,
-		ChannelId:        params.ChannelId,
-		TokenId:          params.TokenId,
-		UseTime:          params.UseTimeSeconds,
-		IsStream:         params.IsStream,
-		Group:            params.Group,
+		UserId:               userId,
+		WorkspaceUserID:      workspaceUserID,
+		WorkspaceUsername:    workspaceUsername,
+		WorkspaceDisplayName: workspaceDisplayName,
+		FundingUserID:        userId,
+		FundingTeamID:        fundingTeamID,
+		Username:             username,
+		CreatedAt:            createdAt,
+		Type:                 LogTypeConsume,
+		Content:              content,
+		PromptTokens:         params.PromptTokens,
+		CompletionTokens:     params.CompletionTokens,
+		TokenName:            params.TokenName,
+		ModelName:            params.ModelName,
+		Quota:                params.Quota,
+		ChannelId:            params.ChannelId,
+		TokenId:              params.TokenId,
+		UseTime:              params.UseTimeSeconds,
+		IsStream:             params.IsStream,
+		Group:                params.Group,
 		Ip: func() string {
 			if needRecordIp {
 				return c.ClientIP()
@@ -422,16 +462,18 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 }
 
 type RecordTaskBillingLogParams struct {
-	UserId    int
-	LogType   int
-	Content   []*common.Message
-	ChannelId int
-	ModelName string
-	Quota     int
-	TokenId   int
-	Group     string
-	Other     *LogOther
-	NodeName  string // 任务发起节点；为空时回退当前节点
+	UserId          int
+	LogType         int
+	Content         []*common.Message
+	ChannelId       int
+	ModelName       string
+	Quota           int
+	TokenId         int
+	Group           string
+	Other           *LogOther
+	NodeName        string // 任务发起节点；为空时回退当前节点
+	WorkspaceUserID int
+	FundingTeamID   int
 }
 
 func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
@@ -439,6 +481,7 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 		return
 	}
 	username, _ := GetUsernameById(params.UserId, false)
+	workspaceUserID, workspaceUsername, workspaceDisplayName, fundingTeamID := resolveWorkspaceLogIdentity(params.UserId, params.WorkspaceUserID, params.FundingTeamID)
 	tokenName := ""
 	if params.TokenId > 0 {
 		if token, err := GetTokenById(params.TokenId); err == nil {
@@ -448,18 +491,23 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 	createdAt := common.GetTimestamp()
 	other := params.Other
 	log := &Log{
-		UserId:    params.UserId,
-		Username:  username,
-		CreatedAt: createdAt,
-		Type:      params.LogType,
-		Content:   other.setContent(params.Content),
-		TokenName: tokenName,
-		ModelName: params.ModelName,
-		Quota:     params.Quota,
-		ChannelId: params.ChannelId,
-		TokenId:   params.TokenId,
-		Group:     params.Group,
-		Other:     other.JSONString(),
+		UserId:               params.UserId,
+		WorkspaceUserID:      workspaceUserID,
+		WorkspaceUsername:    workspaceUsername,
+		WorkspaceDisplayName: workspaceDisplayName,
+		FundingUserID:        params.UserId,
+		FundingTeamID:        fundingTeamID,
+		Username:             username,
+		CreatedAt:            createdAt,
+		Type:                 params.LogType,
+		Content:              other.setContent(params.Content),
+		TokenName:            tokenName,
+		ModelName:            params.ModelName,
+		Quota:                params.Quota,
+		ChannelId:            params.ChannelId,
+		TokenId:              params.TokenId,
+		Group:                params.Group,
+		Other:                other.JSONString(),
 	}
 	err := createLog(log)
 	if err != nil {
@@ -591,7 +639,15 @@ func GetAllLogs(filter LogFilter, startIdx int, num int) (logs []*Log, total int
 			channelMap[channel.Id] = channel.Name
 		}
 		for i := range logs {
-			logs[i].ChannelName = channelMap[logs[i].ChannelId]
+			// Frozen DC9 history carries the source channel label alongside the
+			// numeric id.  Channel ids are installation-local, so resolving every
+			// row through the current channels table can relabel an old request as
+			// an unrelated provider (for example source id 5 becoming happywan).
+			// Keep an explicitly stored historical label and only fall back to the
+			// current runtime channel for native rows that do not have one.
+			if logs[i].ChannelName == "" {
+				logs[i].ChannelName = channelMap[logs[i].ChannelId]
+			}
 		}
 	}
 
@@ -645,14 +701,18 @@ func StreamAllLogs(ctx context.Context, filter LogFilter, role int, fn func(*Log
 	channelNames := make(map[int]string)
 	return streamLogs(tx, "logs.created_at desc, logs.id desc", func(log *Log) error {
 		if log.ChannelId != 0 {
-			name, ok := channelNames[log.ChannelId]
-			if !ok {
-				if channel, err := CacheGetChannel(log.ChannelId); err == nil {
-					name = channel.Name
+			// Preserve a frozen source label when present.  Runtime channel ids
+			// are not stable across installations and must not relabel history.
+			if log.ChannelName == "" {
+				name, ok := channelNames[log.ChannelId]
+				if !ok {
+					if channel, err := CacheGetChannel(log.ChannelId); err == nil {
+						name = channel.Name
+					}
+					channelNames[log.ChannelId] = name
 				}
-				channelNames[log.ChannelId] = name
+				log.ChannelName = name
 			}
-			log.ChannelName = name
 		}
 		log.formatForViewer(visibility)
 		return fn(log)

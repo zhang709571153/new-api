@@ -49,7 +49,7 @@ import { taskUsageUnitLabel } from '@/features/pricing/lib/task-price-display'
 import type { BillingUsageSchema } from '@/features/pricing/types'
 import { toIntlLocale } from '@/i18n/languages'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
-import { formatUSD } from '@/lib/currency'
+import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import {
   formatLogQuota,
   formatNumber,
@@ -174,9 +174,9 @@ function buildTypeDetailSegments(
   const priceOpts = { digitsLarge: 4, digitsSmall: 6, abbreviate: false }
   const priceRatio = getDisplayedModelPriceRatio(other, isAdmin)
   const formatPrice = (price: number) =>
-    `${formatUSD(price * priceRatio, priceOpts)}/M`
+    `${formatBillingCurrencyFromUSD(price * priceRatio, priceOpts)}/M`
   const formatPriceCompact = (price: number) =>
-    formatUSD(price * priceRatio, priceOpts)
+    formatBillingCurrencyFromUSD(price * priceRatio, priceOpts)
   const formatPriceList = (prices: string[], showUnit: boolean) => {
     const text = prices.join(' / ')
     return showUnit ? `${text}/M` : text
@@ -558,7 +558,10 @@ export function useCommonLogsColumns(
         {
           id: 'user',
           header: t('User'),
-          accessorFn: (row) => row.username,
+          accessorFn: (row) =>
+            row.workspace_display_name ||
+            row.workspace_username ||
+            row.username,
           cell: function UserCell({ row }) {
             const {
               sensitiveVisible,
@@ -567,7 +570,22 @@ export function useCommonLogsColumns(
             } = useUsageLogsContext()
             const log = row.original
 
-            if (!log.username) return null
+            // For a team key, user_id is the funding owner by design.  The
+            // workspace fields carry the actual member actor and must be the
+            // primary identity shown in the usage table.  Legacy rows keep
+            // falling back to username.
+            const actorUsername = log.workspace_username || log.username
+            const actorLabel =
+              log.workspace_display_name || actorUsername || log.username
+            const actorUserId = log.workspace_user_id || log.user_id
+            const fundingOwner =
+              log.workspace_user_id > 0 &&
+              log.username &&
+              log.username !== actorUsername
+                ? log.username
+                : ''
+
+            if (!actorLabel) return null
 
             return (
               <button
@@ -575,7 +593,7 @@ export function useCommonLogsColumns(
                 className='flex items-center gap-1.5 text-left'
                 onClick={(e) => {
                   e.stopPropagation()
-                  setSelectedUserId(log.user_id)
+                  setSelectedUserId(actorUserId)
                   setUserInfoDialogOpen(true)
                 }}
               >
@@ -587,12 +605,12 @@ export function useCommonLogsColumns(
                     )}
                     style={
                       sensitiveVisible
-                        ? getUserAvatarStyle(log.username)
+                        ? getUserAvatarStyle(actorUsername || actorLabel)
                         : undefined
                     }
                   >
                     {sensitiveVisible
-                      ? getUserAvatarFallback(log.username)
+                      ? getUserAvatarFallback(actorUsername || actorLabel)
                       : '•'}
                   </AvatarFallback>
                 </Avatar>
@@ -603,11 +621,26 @@ export function useCommonLogsColumns(
                         <span className='text-muted-foreground max-w-[100px] truncate text-sm hover:underline' />
                       }
                     >
-                      {sensitiveVisible ? log.username : '••••'}
+                      {sensitiveVisible ? actorLabel : '••••'}
                     </TooltipTrigger>
-                    {sensitiveVisible && log.username.length > 12 && (
-                      <TooltipContent side='top'>{log.username}</TooltipContent>
-                    )}
+                    {sensitiveVisible &&
+                      (actorLabel.length > 12 || fundingOwner) && (
+                        <TooltipContent side='top'>
+                          <div className='space-y-0.5'>
+                            <div>{actorLabel}</div>
+                            {actorUsername && actorUsername !== actorLabel && (
+                              <div className='text-muted-foreground'>
+                                {actorUsername}
+                              </div>
+                            )}
+                            {fundingOwner && (
+                              <div className='text-muted-foreground'>
+                                {t('Billing owner')}: {fundingOwner}
+                              </div>
+                            )}
+                          </div>
+                        </TooltipContent>
+                      )}
                   </Tooltip>
                 </TooltipProvider>
               </button>

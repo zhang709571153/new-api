@@ -203,16 +203,12 @@ func LeaveWorkspaceTeam(c *gin.Context) {
 
 func GetWorkspaceUsage(c *gin.Context) {
 	userID := c.GetInt("id")
-	member, _, err := model.FindWorkspaceMembership(userID)
+	scope, err := model.ResolveWorkspaceUsageScope(userID)
 	if err != nil {
 		workspaceResult(c, nil, err, "", 0)
 		return
 	}
-	tokenID := 0
-	if member != nil {
-		tokenID = member.TokenID
-	}
-	logs, total, err := model.GetWorkspaceUsageLogs(tokenID, userID)
+	logs, total, err := model.GetWorkspaceScopedUsageLogs(scope)
 	items := []gin.H{}
 	for _, log := range logs {
 		items = append(items, gin.H{"id": log.Id, "created_at": log.CreatedAt, "model_name": log.ModelName, "prompt_tokens": log.PromptTokens, "completion_tokens": log.CompletionTokens, "cost_usd": float64(log.Quota) / common.QuotaPerUnit})

@@ -35,6 +35,7 @@ const defaults: PaymentValues = {
   EpayId: '1001',
   EpayKey: '',
   EpaySignType: 'MD5',
+  EpayCompatibilityMode: '',
   EpayMerchantPrivateKey: '',
   EpayPlatformPublicKey: '',
   Price: 7.3,
@@ -83,12 +84,6 @@ function PaymentFixture(props: { values: PaymentValues }) {
           WaffoPancakeMerchantID: '',
           WaffoPancakePrivateKey: '',
           WaffoPancakeReturnURL: '',
-        }}
-        complianceDefaults={{
-          confirmed: true,
-          termsVersion: 'v1',
-          confirmedAt: 1,
-          confirmedBy: 1,
         }}
       />
     </SettingsPageProvider>

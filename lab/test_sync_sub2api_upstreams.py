@@ -627,6 +627,25 @@ class SyncSub2APIUpstreamsTest(unittest.TestCase):
         self.assertEqual(second["channels_updated"], len(plan["channels"]))
         self.assertEqual(len(fake.channels), len(plan["channels"]))
 
+    def test_pricing_policy_keeps_confirmed_discounts_and_video_blocker_explicit(self) -> None:
+        plan = sync.convert_sub2api_snapshot(_sample_snapshot(), redact=False)
+        policy = plan["pricing_policy"]
+        self.assertEqual(
+            policy["target_model_discount_ratios"],
+            {"openai": 0.125, "anthropic": 0.24, "gemini": 0.16, "deepseek": 0.8},
+        )
+        self.assertEqual(policy["package_prices_cny"], ["98", "198", "398", "698", "1398", "2598"])
+        self.assertEqual(
+            policy["video_pricing_status"],
+            "blocked_pending_resolution_duration_price_card",
+        )
+
+        # Source coefficients are USD/M and are multiplied by the default group
+        # exactly once.  The fixture values therefore already produce the
+        # confirmed GPT 0.125x and Claude 0.24x effective ratios.
+        self.assertAlmostEqual(2.0 * plan["group_options"]["GroupRatio"]["default"] / 2.0, 0.125)
+        self.assertAlmostEqual(3.84 * plan["group_options"]["GroupRatio"]["default"] / 2.0, 0.24)
+
     def test_redaction_and_secret_scanner(self) -> None:
         snap = _sample_snapshot()
         # Inject synthetic secret-shaped values constructed dynamically

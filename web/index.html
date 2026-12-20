@@ -16,21 +16,36 @@
     <meta name="theme-color" content="#4fc1df" />
     <link rel="icon" href="data:," />
     <link rel="manifest" href="/manifest.webmanifest?v=20260925-1" />
-    <!-- Resolve the theme before first paint so the page never flashes light
-         and one-shot detectors (e.g. Dark Reader) see the real theme.
-         Keep in sync with ThemeProvider and THEME_STORAGE_KEYS.mode. -->
+    <!-- Resolve mirror branding and the theme before first paint. -->
     <script>
       ;(function () {
+        var profiles = {
+          'api.realyu.fun': { site: 'api', name: 'RealYu API', favicon: '/brand/favicon.ico' },
+          'dian.realyu.fun': { site: 'dian', name: 'Dian API', favicon: '/brand/dian-symbol.svg' },
+          'iplk.realyu.fun': { site: 'iplk', name: 'IPLK API', favicon: '/brand/iplk-icon.svg', scheme: 'tech', dark: true },
+          'iplk-api.realyu.fun': { site: 'iplk-api', name: 'IPLK API', favicon: '/brand/iplk-icon.svg', scheme: 'tech', dark: true },
+          'computebolt.realyu.fun': { site: 'computebolt', name: 'ComputeBolt API', favicon: '/brand/computebolt-icon.png', scheme: 'blue-violet', dark: true }
+        }
+        var profile = profiles[window.location.hostname.toLowerCase()] || profiles['api.realyu.fun']
+        var root = document.documentElement
+        root.dataset.brandSite = profile.site
+        if (profile.scheme) root.dataset.colorScheme = profile.scheme
+        var icon = document.querySelector('link[rel="icon"]')
+        if (icon) icon.href = profile.favicon
+        document.title = profile.name
+        var metaTitle = document.querySelector('meta[name="title"]')
+        if (metaTitle) metaTitle.setAttribute('content', profile.name)
+
         var theme = 'system'
         try {
           theme = localStorage.getItem('newapi:theme:v1:mode') || 'system'
         } catch (e) {}
         if (theme !== 'dark' && theme !== 'light') {
-          theme = window.matchMedia('(prefers-color-scheme: dark)').matches
+          theme = profile.dark || window.matchMedia('(prefers-color-scheme: dark)').matches
             ? 'dark'
             : 'light'
         }
-        document.documentElement.classList.add(theme)
+        root.classList.add(theme)
       })()
     </script>
     <!--umami-->

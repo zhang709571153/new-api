@@ -69,6 +69,33 @@ REDACTED = "<REDACTED>"
 # or apply them until a separate product decision and verification exist.
 ANTIGRAVITY_OAUTH_DEFER_REASON = "antigravity_oauth_deferred"
 
+# Public price-card policy confirmed for the NewAPI migration.  These values are
+# metadata for migration/readback reports.  They must not be multiplied into
+# `channel_model_pricing` a second time because the source coefficients are
+# already the USD-per-million-token base used by `billing_expr`; NewAPI applies
+# the selected `GroupRatio` exactly once during settlement.
+REALYU_TARGET_MODEL_DISCOUNT_RATIOS: dict[str, float] = {
+    "openai": 0.125,
+    "anthropic": 0.24,
+    "gemini": 0.16,
+    "deepseek": 0.8,
+}
+
+# Six public CNY package price points.  Subscription-plan ETL preserves the
+# source plan amount and the companion reconciliation helper verifies that all
+# six points are present before a cutover.  Video resolution/duration prices
+# remain intentionally absent until the product price card is supplied.
+REALYU_PACKAGE_PRICES_CNY: tuple[str, ...] = (
+    "98",
+    "198",
+    "398",
+    "698",
+    "1398",
+    "2598",
+)
+
+REALYU_VIDEO_PRICING_STATUS = "blocked_pending_resolution_duration_price_card"
+
 VIDEO_MODELS: set[str] = {
     "happywan",
     "happywan-prime",
@@ -684,6 +711,27 @@ def build_global_model_options(snapshot: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def build_pricing_policy() -> dict[str, Any]:
+    """Return the explicit migration price-card policy used by readback checks.
+
+    Model-specific discounts are represented by the source model coefficients
+    together with one NewAPI group ratio.  A single hybrid key therefore keeps
+    one user group while each model's effective ratio remains visible in the
+    expression and the public pricing API.  This metadata deliberately does not
+    mutate source coefficients or invent video tiers.
+    """
+
+    return {
+        "target_model_discount_ratios": dict(REALYU_TARGET_MODEL_DISCOUNT_RATIOS),
+        "package_prices_cny": list(REALYU_PACKAGE_PRICES_CNY),
+        "video_pricing_status": REALYU_VIDEO_PRICING_STATUS,
+        "billing_contract": (
+            "channel_model_pricing coefficients are USD per million tokens; "
+            "NewAPI applies GroupRatio once during settlement"
+        ),
+    }
+
+
 def convert_sub2api_snapshot(
     snapshot: dict[str, Any],
     *,
@@ -1021,6 +1069,7 @@ def convert_sub2api_snapshot(
         active_public_models=all_enabled_public_models,
     )
     group_options = build_group_options(snapshot)
+    pricing_policy = build_pricing_policy()
     request_policy = build_request_policy_options(snapshot)
     global_model_options = build_global_model_options(snapshot)
     currency_options = {
@@ -1047,6 +1096,7 @@ def convert_sub2api_snapshot(
             "plugin_priced_entries_count": len(pricing_bundle["plugin_billing_expr"]),
         },
         "group_options": group_options,
+        "pricing_policy": pricing_policy,
         "currency_options": currency_options,
         "global_model_options": global_model_options,
         "request_policy": request_policy,

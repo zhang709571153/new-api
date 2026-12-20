@@ -122,6 +122,17 @@ export interface WaffoPayMethod {
 export interface TopupInfo {
   /** Whether online topup is enabled */
   enable_online_topup: boolean
+  /** Whether the gateway credentials are present and usable */
+  payment_gateway_configured?: boolean
+  /** Whether at least one standard payment method is configured */
+  payment_methods_configured?: boolean
+  /** Combined readiness of gateway and payment method config */
+  payment_ready?: boolean
+  /** Stable reason when online topup is not ready */
+  payment_block_reason?:
+    | 'gateway_credentials_missing'
+    | 'payment_methods_missing'
+    | string
   /** Whether Stripe topup is enabled */
   enable_stripe_topup: boolean
   /** Available payment methods */
@@ -134,6 +145,9 @@ export interface TopupInfo {
   amount_options: number[]
   /** Discount rates by amount */
   discount: Record<number, number>
+  /** User-facing checkout currency and whether amounts are direct CNY face values */
+  currency?: string
+  currency_baseline?: boolean
   /** Optional topup link for purchasing codes */
   topup_link?: string
   /** Whether Creem topup is enabled */
@@ -152,10 +166,6 @@ export interface TopupInfo {
   waffo_pancake_min_topup?: number
   /** Whether redemption code usage is enabled */
   enable_redemption?: boolean
-  /** Whether compliance confirmation has been completed */
-  payment_compliance_confirmed?: boolean
-  /** Current compliance terms version */
-  payment_compliance_terms_version?: string
 }
 
 /**
@@ -236,6 +246,8 @@ export interface UserWalletData {
   request_count: number
   /** Affiliate quota (pending rewards) */
   aff_quota: number
+  /** Affiliate quota still held in the freeze window */
+  aff_frozen_quota?: number
   /** Total affiliate quota earned (historical) */
   aff_history_quota: number
   /** Number of successful affiliate invites */
@@ -261,6 +273,8 @@ export interface TopupRecord {
   amount: number
   /** Payment amount (actual money paid) */
   money: number
+  /** Face-value currency for newly created orders */
+  currency?: string
   /** Trade/order number */
   trade_no: string
   /** Payment method type */

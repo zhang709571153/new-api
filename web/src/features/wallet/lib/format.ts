@@ -63,6 +63,18 @@ export function formatCurrency(amount: number | string): string {
   }).format(numeric)
 }
 
+/** Format a payment face value in the site's fixed CNY baseline. */
+export function formatCNYFaceValue(amount: number | string): string {
+  const numeric =
+    typeof amount === 'number' ? amount : Number.parseFloat(String(amount))
+  if (!Number.isFinite(numeric)) return '-'
+
+  return `¥${new Intl.NumberFormat(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(numeric)}`
+}
+
 /**
  * Get discount label for display (e.g., "20% OFF")
  */
