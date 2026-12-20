@@ -149,6 +149,26 @@ class DC9HistoryBridgeTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "refusing DC9 history replay"):
                 etl.apply_dc9_history(etl.SQLiteTarget(db_path), transformed)
 
+    def test_history_only_replay_preserves_live_log_ids(self) -> None:
+        snapshot, bundle, history = self._bundle()
+        transformed = etl.transform_dc9_history(snapshot, bundle, history)
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = pathlib.Path(tmp) / "target.db"
+            _target_schema(db_path)
+            conn = sqlite3.connect(db_path)
+            conn.execute("INSERT INTO logs (id, user_id, type, other) VALUES (100, 1, 2, '{}')")
+            conn.commit()
+            conn.close()
+
+            target = etl.SQLiteTarget(db_path)
+            etl.apply_dc9_history(target, transformed, remap_log_ids=True)
+            etl.apply_dc9_history(target, transformed, remap_log_ids=True)
+
+            rows = target.query_json("SELECT id, other FROM logs ORDER BY id")
+            self.assertEqual([row["id"] for row in rows], [100, etl.DC9_HISTORY_LOG_ID_OFFSET + 100])
+            self.assertEqual(rows[0]["other"], "{}")
+            self.assertIn('"history_source":"dc9"', rows[1]["other"])
+
     def test_load_rejects_core_manifest_count_drift(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             directory = pathlib.Path(tmp)

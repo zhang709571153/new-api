@@ -39,6 +39,14 @@ if str(LAB_DIR) not in sys.path:
 import sync_sub2api_upstreams as s2a_upstreams  # noqa: E402
 import realyu_migration_delta as migration_delta  # noqa: E402
 
+
+# History-only replays run against a live New API database that already has
+# post-cutover log rows.  Keep the frozen source IDs deterministic while
+# preventing collisions with that live sequence.  The offset is deliberately
+# well above the native request range and is reused on every replay so the
+# operation remains idempotent.
+DC9_HISTORY_LOG_ID_OFFSET = 1_000_000_000
+
 QUOTA_PER_UNIT = 500_000
 QUOTA_DECIMAL = Decimal(QUOTA_PER_UNIT)
 DEFAULT_USD_TO_CNY = "7"
@@ -3953,6 +3961,7 @@ def apply_dc9_history(
     history_bundle: dict[str, Any],
     *,
     authoritative_replace: bool = False,
+    remap_log_ids: bool = False,
 ) -> dict[str, int]:
     """Apply the transformed DC9 historical bundle atomically and idempotently."""
 
@@ -4047,7 +4056,13 @@ def apply_dc9_history(
     for column, ddl_type in missing_log_columns.items():
         if column not in native_columns:
             stmts.append(f"ALTER TABLE {_quote_ident('logs', target.dialect)} ADD COLUMN {_quote_ident(column, target.dialect)} {ddl_type};")
-    logs = history_bundle.get("logs", [])
+    logs = [dict(row) for row in history_bundle.get("logs", [])]
+    if remap_log_ids and not authoritative_replace:
+        for row in logs:
+            source_id = int(row.get("id") or 0)
+            if source_id <= 0:
+                raise ValueError("DC9 history log rows require a positive source id")
+            row["id"] = source_id + DC9_HISTORY_LOG_ID_OFFSET
     if logs and not authoritative_replace:
         log_ids = [int(row.get("id") or 0) for row in logs]
         lo, hi = min(log_ids), max(log_ids)
@@ -4078,7 +4093,7 @@ def apply_dc9_history(
         "prompt_tokens", "completion_tokens", "use_time", "is_stream", "channel_id", "channel_name", "token_id",
         "group", "ip", "request_id", "upstream_request_id", "other",
     ]
-    stmts.extend(build_upsert_sql("logs", log_cols, ["id"], history_bundle.get("logs", []), target.dialect))
+    stmts.extend(build_upsert_sql("logs", log_cols, ["id"], logs, target.dialect))
     quota_cols = [
         "id", "user_id", "username", "model_name", "created_at", "use_group", "token_id", "channel_id",
         "node_name", "token_used", "count", "quota", "cache_read_tokens", "cache_creation_tokens",
@@ -4750,12 +4765,27 @@ def main(argv: list[str] | None = None) -> int:
             "with the frozen DC9 snapshot before applying it"
         ),
     )
+    parser.add_argument(
+        "--history-only",
+        action="store_true",
+        help=(
+            "Replay only the frozen DC9 history bundle into an existing target. "
+            "Preserves current users, keys, balances and post-cutover logs. "
+            "Requires --dc9-history-dir and cannot be combined with --authoritative-replace."
+        ),
+    )
     parser.add_argument("--dry-run", action="store_true", help="Transform in memory without writing to target DB")
     parser.add_argument("--verify", action="store_true", help="Run reconciliation verification against target DB")
     parser.add_argument("--verify-only", action="store_true", help="Only run reconciliation without applying writes")
     parser.add_argument("--report-json", type=pathlib.Path, help="Optional path to write redacted JSON report")
 
     args = parser.parse_args(argv)
+    if args.history_only and not args.dc9_history_dir:
+        parser.error("--history-only requires --dc9-history-dir")
+    if args.history_only and args.authoritative_replace:
+        parser.error("--history-only cannot be combined with --authoritative-replace")
+    if args.history_only and (args.verify or args.verify_only):
+        parser.error("--history-only does not support full snapshot reconciliation; verify the history receipt separately")
     snapshot = json.loads(args.snapshot_json.read_text(encoding="utf-8"))
 
     bundle = transform_sub2api_to_newapi(
@@ -4874,16 +4904,18 @@ def main(argv: list[str] | None = None) -> int:
     applied_counts: dict[str, int] | None = None
     history_counts: dict[str, int] | None = None
     if not args.verify_only:
-        applied_counts = apply_transformed_data(
-            target,
-            bundle,
-            authoritative_replace=args.authoritative_replace,
-        )
+        if not args.history_only:
+            applied_counts = apply_transformed_data(
+                target,
+                bundle,
+                authoritative_replace=args.authoritative_replace,
+            )
         if dc9_history_bundle is not None:
             history_counts = apply_dc9_history(
                 target,
                 dc9_history_bundle,
                 authoritative_replace=args.authoritative_replace,
+                remap_log_ids=args.history_only,
             )
 
     reconciliation: dict[str, Any] | None = None
