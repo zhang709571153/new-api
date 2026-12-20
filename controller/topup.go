@@ -144,6 +144,28 @@ type AmountRequest struct {
 	Amount int64 `json:"amount"`
 }
 
+// epayDeviceForRequest keeps mobile WeChat/Alipay webviews on the gateway's
+// mobile checkout flow. ZPay uses that device hint when preparing JSAPI
+// parameters such as total_fee. Desktop browsers continue to use the PC flow.
+func epayDeviceForRequest(c *gin.Context) epay.DeviceType {
+	ua := strings.ToLower(c.Request.UserAgent())
+	for _, marker := range []string{
+		"mobile",
+		"android",
+		"iphone",
+		"ipad",
+		"ipod",
+		"micromessenger",
+		"wechat",
+		"alipayclient",
+	} {
+		if strings.Contains(ua, marker) {
+			return epay.MOBILE
+		}
+	}
+	return epay.PC
+}
+
 func GetEpayClient() *epay.Client {
 	if operation_setting.PayAddress == "" || operation_setting.EpayId == "" {
 		return nil
@@ -386,7 +408,7 @@ func RequestEpay(c *gin.Context) {
 		ServiceTradeNo: tradeNo,
 		Name:           fmt.Sprintf("TUC%d", req.Amount),
 		Money:          strconv.FormatFloat(payMoney, 'f', 2, 64),
-		Device:         epay.PC,
+		Device:         epayDeviceForRequest(c),
 		NotifyUrl:      notifyUrl,
 		ReturnUrl:      returnUrl,
 	})
