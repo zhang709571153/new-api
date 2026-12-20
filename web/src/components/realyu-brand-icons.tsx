@@ -256,6 +256,13 @@ function resolveSpecificIconKey(
     return 'zhipu'
   }
   if (/^magi(?:-|\d|$)/.test(m) || m.includes('/magi-')) return 'magi'
+  if (
+    /(?:audio|midjourney|pixverse|realyu-asr|sensevoice|speech|suno|transcrib|vidu|yue2)/i.test(
+      m
+    )
+  ) {
+    return 'video'
+  }
   if (isVideoModelName(m)) return 'video'
   return null
 }
