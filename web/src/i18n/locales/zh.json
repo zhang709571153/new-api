@@ -8586,6 +8586,24 @@
     "Zhipu": "智谱",
     "Zhipu GLM": "智谱GLM",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "Personal referral records": "个人邀请码记录",
+    "View invitees, recharge rebates and referral settlement history.": "查看邀请用户、充值返现和推荐结算记录。",
+    "Rebate rate": "返现比例",
+    "Total invitee paid": "邀请用户累计充值",
+    "Total rebate": "累计返现",
+    "Copy code": "复制邀请码",
+    "Joined": "加入时间",
+    "Total paid": "累计充值",
+    "Last payment": "最近充值",
+    "No invited users yet": "暂时没有邀请用户",
+    "Recharge rebate records": "充值返现记录",
+    "records": "条记录",
+    "Invitee": "邀请用户",
+    "Source order": "来源订单",
+    "Frozen": "冻结中",
+    "Credited": "已入账",
+    "No recharge rebates yet": "暂时没有充值返现记录",
+    "rebated": "已返现"
   }
 }
