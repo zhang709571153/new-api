@@ -212,7 +212,7 @@ describe('self-service teams', () => {
     expect(screen.getByText('Shared balance')).toBeVisible()
     expect(screen.getByText('Team spending')).toBeVisible()
     expect(screen.getByText('Usage by member')).toBeVisible()
-    expect(screen.getByText('$1.5')).toBeVisible()
+    expect(screen.getByText('¥1.5')).toBeVisible()
   })
 
   it('allows repeat viewing of a member key from action menu and clears it when dialog closes', async () => {
