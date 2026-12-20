@@ -264,7 +264,7 @@ test('shows explicitly free cache writes as zero in the tier table', () => {
 })
 
 describe('usage facts billing details', () => {
-  test('renders model rates and settled cost in CNY when account balances use CNY', () => {
+  test('keeps model rates and settled cost in USD when account balances use CNY', () => {
     useSystemConfigStore.getState().setConfig({
       currency: {
         ...DEFAULT_CURRENCY_CONFIG,
@@ -279,9 +279,9 @@ describe('usage facts billing details', () => {
         group_ratio: 0.1,
         cache_ratio: 0.1,
       })
-      expect(screen.getByText('¥7/M')).toBeVisible()
-      expect(screen.getByText('¥35/M')).toBeVisible()
-      expect(rowValue('Total Cost')).toBe('¥0.01')
+      expect(screen.getByText('$1/M')).toBeVisible()
+      expect(screen.getByText('$5/M')).toBeVisible()
+      expect(rowValue('Total Cost')).toBe('$0.01')
       client.clear()
     } finally {
       useSystemConfigStore.setState(

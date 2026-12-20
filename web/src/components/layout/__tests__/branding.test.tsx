@@ -117,9 +117,10 @@ describe('Realyu site branding and navigation shells', () => {
 
     expect(within(header).getByRole('navigation')).toHaveClass(
       'max-w-6xl',
-      'px-6',
+      'px-4',
+      'py-3',
       'sm:px-8',
-      'py-4'
+      'sm:py-4'
     )
     expect(
       within(header).getByRole('link', { name: 'Models & Pricing' })
@@ -246,6 +247,16 @@ describe('Realyu site branding and navigation shells', () => {
         ).toHaveAttribute('href', '/dashboard/overview')
       } else {
         expect(within(header).getByText('Model Price Card')).toBeVisible()
+        const mobileBrand = header.querySelector(
+          '[data-slot="app-header-mobile-brand"]'
+        )
+        expect(mobileBrand).not.toBeNull()
+        expect(mobileBrand).toHaveClass('md:hidden')
+        expect(
+          within(mobileBrand as HTMLElement).getByRole('link', {
+            name: 'Realyu API',
+          })
+        ).toBeInTheDocument()
         expect(
           within(header).queryByRole('link', { name: 'Buy Plans' })
         ).not.toBeInTheDocument()

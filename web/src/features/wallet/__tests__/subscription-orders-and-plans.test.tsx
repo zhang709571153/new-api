@@ -620,6 +620,9 @@ describe('wallet personal/team plans, orders, and payment return status', () => 
     const subSection = await screen.findByTestId('wallet-subscriptions-section')
     expect(rechargeSection).toBeVisible()
     expect(subSection).toBeVisible()
+    const walletContent = rechargeSection.closest('[data-slot="wallet-content"]')
+    expect(walletContent).not.toBeNull()
+    expect(walletContent).toHaveClass('max-w-7xl')
 
     // Recharge presets 50 / 100 / 200 / 500 / 1,000 & green Confirm payment button
     for (const amount of ['50', '100', '200', '500', '1,000']) {
@@ -628,6 +631,9 @@ describe('wallet personal/team plans, orders, and payment return status', () => 
       ).toBeVisible()
     }
     expect(within(rechargeSection).getByTestId('wallet-confirm-pay')).toBeVisible()
+    expect(
+      within(rechargeSection).getByRole('button', { name: /微信支付/ })
+    ).toHaveClass('w-full', 'min-w-0')
 
     // 3-column plan cards with Recommended badge & Chinese fold discount badges
     expect(await within(subSection).findByText('轻量')).toBeVisible()

@@ -38,7 +38,6 @@ import { cn } from '@/lib/utils'
 
 import {
   calculatePresetPricing,
-  formatCNYFaceValue,
   formatCurrency,
   getDiscountLabel,
   getMinTopupAmount,
@@ -160,22 +159,6 @@ export function RechargeFormCard({
     enableWaffoTopup ||
     enableWaffoPancakeTopup
   const hasAnyTopup = hasConfigurableTopup || enableCreemTopup
-  const paymentBlockMessage = (() => {
-    switch (topupInfo?.payment_block_reason) {
-      case 'gateway_credentials_missing':
-        return t(
-          'Online topup is waiting for the administrator to configure the payment gateway.'
-        )
-      case 'payment_methods_missing':
-        return t(
-          'Online topup is waiting for the administrator to configure a payment method.'
-        )
-      default:
-        return t(
-          'Online topup is not configured. Please contact the administrator.'
-        )
-    }
-  })()
   const standardMethods = useMemo(
     () => (Array.isArray(topupInfo?.pay_methods) ? topupInfo.pay_methods : []),
     [topupInfo]
@@ -190,9 +173,6 @@ export function RechargeFormCard({
   )
   const minTopup = getMinTopupAmount(topupInfo)
   const redemptionEnabled = topupInfo?.enable_redemption !== false
-  const redemptionVisible =
-    Boolean(topupInfo)
-  const redemptionBlocked = !redemptionEnabled
 
   const displayPresets = useMemo(
     () => (presetAmounts.length > 0 ? presetAmounts : DEFAULT_QUICK_AMOUNTS),
@@ -230,10 +210,6 @@ export function RechargeFormCard({
   const displayMeta = getCurrencyDisplay().meta
   const currencySymbol =
     displayMeta.kind === 'tokens' ? '$' : displayMeta.symbol || '¥'
-  const formatPayAmount = (amount: number) =>
-    topupInfo?.currency_baseline
-      ? formatCNYFaceValue(amount)
-      : formatCurrency(amount)
 
   let activeMethodMinTopup = minTopup
   if (activeStandardMethod) {
@@ -247,15 +223,7 @@ export function RechargeFormCard({
   const canConfirmPay =
     Boolean(activeStandardMethod || activeWaffoMethod) &&
     topupAmount >= Math.max(1, activeMethodMinTopup) &&
-    topupInfo?.payment_ready === true &&
     !paymentLoading
-
-  // Keep the complete DC9 recharge layout visible while the administrator is
-  // still completing the native payment configuration. The backend remains
-  // the authority and rejects checkout until the gateway is configured.
-  const showRechargeLayout = Boolean(topupInfo) &&
-    (hasAnyTopup || hasStandardPaymentMethods || hasWaffoPaymentMethods ||
-      topupInfo?.payment_ready === false)
 
   const handleConfirmSubmit = () => {
     if (!canConfirmPay) return
@@ -297,7 +265,7 @@ export function RechargeFormCard({
   return (
     <section className='space-y-3' data-testid='wallet-recharge-section'>
       {/* Header matching Screenshot 7: 余额充值 + 按量余额 + 查看订单记录 / 购买记录 */}
-      <div className='flex flex-wrap items-start justify-between gap-3'>
+      <div className='flex flex-wrap items-start justify-between gap-x-6 gap-y-3'>
         <div>
           <h2 className='text-xl font-bold tracking-tight'>
             {t('Balance Recharge')}
@@ -318,7 +286,7 @@ export function RechargeFormCard({
         </div>
 
         {onOpenBilling && (
-          <div className='flex flex-wrap items-center gap-4 pt-1 text-xs font-medium'>
+          <div className='flex shrink-0 flex-wrap items-center justify-end gap-4 pt-1 text-xs font-medium'>
             <button
               type='button'
               onClick={() => onOpenBilling('topup')}
@@ -340,14 +308,16 @@ export function RechargeFormCard({
       {/* Main Recharge Card matching Screenshot 7 */}
       <Card data-card-hover='false' className='rounded-2xl shadow-2xs'>
         <CardContent className='space-y-5 p-5 sm:p-6'>
-          {topupInfo && topupInfo.payment_ready !== true && (
+          {!hasAnyTopup && (
             <Alert>
               <AlertDescription>
-                {paymentBlockMessage}
+                {t(
+                  'Online topup is not enabled. Please use redemption code or contact administrator.'
+                )}
               </AlertDescription>
             </Alert>
           )}
-          {showRechargeLayout && (
+          {hasAnyTopup && hasConfigurableTopup && (
             <>
               {/* Quick Amounts (50, 100, 200, 500, 1000) */}
                   <div className='space-y-2'>
@@ -416,8 +386,8 @@ export function RechargeFormCard({
                                     t={t}
                                     i18nKey='Pay {{amount}} <savings>• Save {{saved}}</savings>'
                                     values={{
-                                      amount: formatPayAmount(actualPrice),
-                                      saved: formatPayAmount(savedAmount),
+                                      amount: formatCurrency(actualPrice),
+                                      saved: formatCurrency(savedAmount),
                                     }}
                                     components={{
                                       savings: (
@@ -427,7 +397,7 @@ export function RechargeFormCard({
                                   />
                                 ) : (
                                   t('Pay {{amount}}', {
-                                    amount: formatPayAmount(actualPrice),
+                                    amount: formatCurrency(actualPrice),
                                   })
                                 )}
                               </div>
@@ -439,7 +409,7 @@ export function RechargeFormCard({
                   </div>
 
                   {/* Custom Amount + Payment Method 2-column row */}
-                  <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6'>
+                  <div className='grid grid-cols-1 items-end gap-4 sm:grid-cols-2 sm:gap-6'>
                     <div className='space-y-2'>
                       <Label
                         htmlFor='topup-amount'
@@ -470,7 +440,7 @@ export function RechargeFormCard({
                         {t('Payment Method')}
                       </Label>
                       {hasStandardPaymentMethods || hasWaffoPaymentMethods ? (
-                        <div className='flex flex-wrap gap-2'>
+                        <div className='grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(140px,1fr))]'>
                           {standardMethods.map((method) => {
                             const methodMin = Math.max(
                               method.min_topup || 0,
@@ -502,7 +472,7 @@ export function RechargeFormCard({
                                 title={disabledReason}
                                 onClick={() => setChosenMethodKey(key)}
                                 className={cn(
-                                  'inline-flex h-11 min-w-[140px] flex-1 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                  'inline-flex h-11 w-full min-w-0 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                                   pillToneClass
                                 )}
                               >
@@ -567,7 +537,7 @@ export function RechargeFormCard({
                                   disabled={belowMin || Boolean(paymentLoading)}
                                   onClick={() => setChosenMethodKey(key)}
                                   className={cn(
-                                    'inline-flex h-11 min-w-[140px] flex-1 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                    'inline-flex h-11 w-full min-w-0 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                                     selected
                                       ? 'border-sky-500 bg-sky-50/50 text-[#0077b6] dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-200'
                                       : 'border-border bg-background text-foreground hover:border-sky-300'
@@ -595,7 +565,7 @@ export function RechargeFormCard({
 
                   {/* Bottom Summary + Green Confirm Payment Button matching Screenshot 7 */}
                   <div className='border-border/80 flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-center sm:justify-between'>
-                    <div className='flex flex-wrap items-center gap-6'>
+                    <div className='flex min-w-0 flex-1 flex-wrap items-center gap-6'>
                       <div>
                         <div className='text-muted-foreground text-xs'>
                           {t('Payment amount')}
@@ -604,7 +574,7 @@ export function RechargeFormCard({
                           {calculating ? (
                             <Skeleton className='h-5 w-16' />
                           ) : (
-                            formatPayAmount(displayPayAmount)
+                            formatCurrency(displayPayAmount)
                           )}
                         </div>
                       </div>
@@ -613,12 +583,12 @@ export function RechargeFormCard({
                           {t('Credited balance')}
                         </div>
                         <div className='mt-0.5 text-base font-bold tabular-nums'>
-                          {formatPayAmount(displayCreditedAmount)}
+                          {formatCurrency(displayCreditedAmount)}
                         </div>
                       </div>
                     </div>
 
-                    <div className='flex flex-wrap items-center gap-3'>
+                    <div className='flex flex-wrap items-center gap-3 sm:justify-end'>
                       {redemptionEnabled && (
                         <button
                           type='button'
@@ -642,7 +612,7 @@ export function RechargeFormCard({
                         <span>
                           {t('Confirm payment')}{' '}
                           {topupAmount > 0
-                            ? formatPayAmount(displayPayAmount)
+                            ? formatCurrency(displayPayAmount)
                             : ''}
                         </span>
                       </button>
@@ -668,7 +638,7 @@ export function RechargeFormCard({
             )}
 
           {/* Redemption Code Section (always visible if online topup is off, or toggled) */}
-          {redemptionVisible && (!hasAnyTopup || showRedeemDrawer) && (
+          {redemptionEnabled && (!hasAnyTopup || showRedeemDrawer) && (
             <div className='space-y-2.5 border-t pt-4'>
               <Label
                 htmlFor='redemption-code'
@@ -682,13 +652,12 @@ export function RechargeFormCard({
                   id='redemption-code'
                   value={redemptionCode}
                   onChange={(e) => onRedemptionCodeChange(e.target.value)}
-                  disabled={redemptionBlocked}
                   placeholder={t('Enter your redemption code')}
                   className='h-9 min-w-0'
                 />
                 <Button
                   onClick={onRedeem}
-                  disabled={redeeming || redemptionBlocked}
+                  disabled={redeeming}
                   variant='outline'
                   className='h-9 px-4'
                 >
@@ -698,11 +667,6 @@ export function RechargeFormCard({
                   {t('Redeem')}
                 </Button>
               </div>
-              {redemptionBlocked && (
-                <p className='text-muted-foreground text-xs'>
-                  {paymentBlockMessage}
-                </p>
-              )}
               {topupLink && (
                 <p className='text-muted-foreground text-xs'>
                   {t('Need a redemption code?')}{' '}

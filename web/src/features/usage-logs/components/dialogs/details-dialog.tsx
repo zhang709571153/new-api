@@ -69,7 +69,7 @@ import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatBillingCurrencyFromUSD } from '@/lib/currency'
+import { formatUSD } from '@/lib/currency'
 import {
   formatLogQuotaUSD,
   formatNumber,
@@ -202,13 +202,9 @@ function BillingBreakdown(props: {
   const rows: Array<{ label: string; value: string }> = []
   const priceOpts = { digitsLarge: 4, digitsSmall: 6, abbreviate: false }
   const priceRatio = getDisplayedModelPriceRatio(other, isAdmin)
-  const fmtPrice = (usd: number) =>
-    formatBillingCurrencyFromUSD(usd * priceRatio, priceOpts)
+  const fmtPrice = (usd: number) => formatUSD(usd * priceRatio, priceOpts)
   const fmtToolPrice = (usd: number) =>
-    formatBillingCurrencyFromUSD(
-      usd * getDisplayedPriceRatio(other, isAdmin),
-      priceOpts
-    )
+    formatUSD(usd * getDisplayedPriceRatio(other, isAdmin), priceOpts)
   const baseInputUSD = other.model_ratio != null ? other.model_ratio * 2.0 : 0
 
   if (isTieredExpr) {

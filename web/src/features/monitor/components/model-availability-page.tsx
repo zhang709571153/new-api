@@ -47,7 +47,7 @@ export function ModelAvailabilityPage() {
 
   return (
     <PublicLayout showMainContainer={false}>
-      <PageTransition className='w-full px-4 pt-24 pb-12 sm:px-6'>
+      <PageTransition className='mx-auto w-full max-w-7xl px-4 pt-24 pb-12 sm:px-6'>
         <div
           className={cn(
             'grid grid-cols-1 gap-6',

@@ -1,4 +1,4 @@
-/* Host-based public brand mapping for the five RealYu mirror sites. */
+/* Host-based public brand mapping for the RealYu mirror sites. */
 
 export type SiteBrand = {
   host: string
@@ -13,8 +13,8 @@ export type SiteBrand = {
 export const SITE_BRANDS: Record<string, SiteBrand> = {
   'api.realyu.fun': {
     host: 'api.realyu.fun',
-    name: 'RealYu API',
-    shortName: 'RealYu',
+    name: 'Realyu API',
+    shortName: 'Realyu',
     logo: '/brand/realyu-wordmark.png',
     favicon: '/brand/favicon.ico',
   },
@@ -57,16 +57,19 @@ export const SITE_BRANDS: Record<string, SiteBrand> = {
 const DEFAULT_SITE = SITE_BRANDS['api.realyu.fun']
 
 export function getSiteBrand(hostname?: string): SiteBrand {
-  const host = (hostname ??
-    (typeof window === 'undefined' ? '' : window.location.hostname))
+  const host = (
+    hostname ?? (typeof window === 'undefined' ? '' : window.location.hostname)
+  )
     .trim()
     .toLowerCase()
     .replace(/\.$/, '')
+
   return SITE_BRANDS[host] ?? DEFAULT_SITE
 }
 
 export function applySiteBrandToDom(brand = getSiteBrand()): void {
   if (typeof document === 'undefined') return
+
   const root = document.documentElement
   root.dataset.brandSite = brand.host.split('.')[0]
   if (brand.colorScheme) root.dataset.colorScheme = brand.colorScheme
@@ -87,6 +90,7 @@ export function applySiteBrandToDom(brand = getSiteBrand()): void {
   if (icon) icon.href = brand.favicon
 
   document.title = brand.name
-  const metaTitle = document.querySelector<HTMLMetaElement>('meta[name="title"]')
+  const metaTitle =
+    document.querySelector<HTMLMetaElement>('meta[name="title"]')
   if (metaTitle) metaTitle.content = brand.name
 }

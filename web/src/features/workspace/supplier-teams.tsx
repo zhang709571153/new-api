@@ -17,14 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, Users } from 'lucide-react'
+import { Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { StaticDataTable } from '@/components/data-table'
 import { ErrorState } from '@/components/error-state'
 import { StatusBadge } from '@/components/status-badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
 import {
   TableBody,
   TableCell,
@@ -35,7 +34,7 @@ import {
 import { toIntlLocale } from '@/i18n/languages'
 import { hasPermission } from '@/lib/admin-permissions'
 import { api } from '@/lib/api'
-import { formatCurrencyFromUSD, formatDC9UsageAmount } from '@/lib/currency'
+import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
@@ -91,7 +90,7 @@ export function SupplierTeams() {
     }
     return (
       <span>
-        {formatDC9UsageAmount(member.weekly_used_usd ?? 0, {
+        {formatCurrencyFromUSD(member.weekly_used_usd ?? 0, {
           locale,
           digitsSmall: 4,
         })}{' '}
@@ -102,86 +101,6 @@ export function SupplierTeams() {
 
   return (
     <div className='space-y-4'>
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('All Teams')}</CardTitle>
-          <p className='text-muted-foreground text-sm'>
-            {t('Review team owners, member counts, balances, and status.')}
-          </p>
-        </CardHeader>
-        <CardContent className='p-0'>
-          <StaticDataTable>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('Team')}</TableHead>
-                <TableHead>{t('Owner')}</TableHead>
-                <TableHead>{t('Members')}</TableHead>
-                <TableHead>{t('Status')}</TableHead>
-                <TableHead>{t('Shared balance')}</TableHead>
-                <TableHead className='text-right'>{t('Manage')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {teams.data.map((item) => {
-                const owner = item.members.find((member) => member.is_owner)
-                const seatLimit = Number(item.team?.seat_limit || 0)
-                const seatUsed = Number(
-                  item.team?.seat_used ?? item.members.length
-                )
-                const closed = Number(item.team?.closed_at || 0) > 0
-                return (
-                  <TableRow key={`directory-${item.team?.id}`}>
-                    <TableCell className='font-medium'>
-                      {item.team?.name || `#${item.team?.id}`}
-                    </TableCell>
-                    <TableCell>
-                      <div>{owner?.display_name || owner?.username || '—'}</div>
-                      {owner && (
-                        <div className='text-muted-foreground text-xs'>
-                          {owner.username} · #{owner.user_id}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell className='tabular-nums'>
-                      {seatLimit > 0
-                        ? `${seatUsed} / ${seatLimit}`
-                        : seatUsed}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge
-                        label={closed ? t('Closed') : t('Active')}
-                        variant={closed ? 'neutral' : 'success'}
-                        copyable={false}
-                      />
-                    </TableCell>
-                    <TableCell className='tabular-nums'>
-                      {formatCurrencyFromUSD(item.pool_balance_usd ?? 0, {
-                        locale,
-                      })}
-                    </TableCell>
-                    <TableCell className='text-right'>
-                      <Button
-                        type='button'
-                        size='sm'
-                        variant='outline'
-                        className='gap-1.5'
-                        onClick={() =>
-                          document
-                            .getElementById(`supplier-team-${item.team?.id}`)
-                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                        }
-                      >
-                        {t('Manage')}
-                        <ArrowDown className='size-3.5' />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </StaticDataTable>
-        </CardContent>
-      </Card>
       {teams.data.map((item) => {
         const seatLimit = Number(item.team?.seat_limit || 0)
         const seatUsed = Number(item.team?.seat_used ?? item.members.length)
@@ -193,11 +112,7 @@ export function SupplierTeams() {
           item.members.some((m) => m.weekly_limit_usd !== undefined)
 
         return (
-          <Card
-            key={item.team?.id}
-            id={`supplier-team-${item.team?.id}`}
-            className='scroll-mt-4 overflow-hidden'
-          >
+          <Card key={item.team?.id} className='overflow-hidden'>
             <CardHeader className='space-y-2'>
               <div className='flex flex-wrap items-center justify-between gap-2'>
                 <div className='flex flex-wrap items-center gap-2'>
@@ -262,15 +177,10 @@ export function SupplierTeams() {
                     return (
                       <TableRow key={member.user_id}>
                         <TableCell>
-                          <div className='min-w-0'>
-                            <div className='truncate'>
-                              {member.display_name || member.username}
-                            </div>
-                            <div className='text-muted-foreground mt-0.5 truncate text-xs'>
-                              {member.username} · #{member.user_id} ·{' '}
-                              {memberBadge}
-                            </div>
-                          </div>
+                          <span>{member.display_name || member.username}</span>
+                          <span className='text-muted-foreground ml-2 text-xs'>
+                            {memberBadge}
+                          </span>
                         </TableCell>
                         {showWeeklyColumn && (
                           <TableCell className='tabular-nums'>
@@ -283,7 +193,7 @@ export function SupplierTeams() {
                           })}
                         </TableCell>
                         <TableCell className='tabular-nums'>
-                          {formatDC9UsageAmount(member.used_usd, {
+                          {formatCurrencyFromUSD(member.used_usd, {
                             locale,
                             digitsSmall: 4,
                           })}

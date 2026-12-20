@@ -33,8 +33,7 @@ import type {
   DashboardFilters,
 } from '@/features/dashboard/types'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatDC9UsageFromQuota } from '@/lib/currency'
-import { formatCompactNumber, formatNumber } from '@/lib/format'
+import { formatCompactNumber, formatNumber, formatQuota } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { computeTimeRange } from '@/lib/time'
@@ -132,8 +131,8 @@ export function LogStatCards(props: LogStatCardsProps) {
     const formatted =
       config.key === 'quota'
         ? {
-            displayValue: formatDC9UsageFromQuota(rawValue),
-            fullValue: formatDC9UsageFromQuota(rawValue),
+            displayValue: formatQuota(rawValue),
+            fullValue: formatQuota(rawValue),
           }
         : formatStatNumber(rawValue, locale)
 

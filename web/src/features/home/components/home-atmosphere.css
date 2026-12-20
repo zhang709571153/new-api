@@ -582,7 +582,8 @@ For commercial licensing, please contact support@quantumnous.com
 @media (max-width: 639px) {
   .realyu-home-hero {
     min-height: 580px;
-    padding-top: 2rem;
+    /* Keep the first provider row below the fixed public header on phones. */
+    padding-top: calc(4.5rem + env(safe-area-inset-top));
     padding-bottom: 3.5rem;
   }
   .realyu-aurora {

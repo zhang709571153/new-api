@@ -66,6 +66,8 @@ export function mapStatusDataToConfig(
 ): Partial<SystemConfig> {
   if (!data) return {}
 
+  // /api/status is shared by all mirror hosts and can only return the
+  // backend's default RealYu identity. Resolve the visible brand locally.
   const siteBrand = getSiteBrand()
 
   const quotaDisplayType =
@@ -95,7 +97,10 @@ export function mapStatusDataToConfig(
   }
 
   return {
-    systemName: siteBrand.name || (data.system_name as string | undefined) || DEFAULT_SYSTEM_NAME,
+    systemName:
+      siteBrand.name ||
+      (data.system_name as string | undefined) ||
+      DEFAULT_SYSTEM_NAME,
     logo: siteBrand.logo || (data.logo as string | undefined) || DEFAULT_LOGO,
     footerHtml: data.footer_html as string | undefined,
     demoSiteEnabled: data.demo_site_enabled as boolean | undefined,

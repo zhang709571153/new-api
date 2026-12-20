@@ -24,8 +24,8 @@ import type {
   ProcessedChartData,
   ProcessedUserChartData,
 } from '@/features/dashboard/types'
-import { formatDC9UsageFromQuota } from '@/lib/currency'
-import { quotaUnitsToDC9CNY } from '@/lib/format'
+import { formatQuotaWithCurrency } from '@/lib/currency'
+import { quotaUnitsToDollars } from '@/lib/format'
 import { formatChartTime, type TimeGranularity } from '@/lib/time'
 
 type TFunction = (key: string) => string
@@ -52,7 +52,7 @@ export function getDashboardChartColors(domainLength: number): string[] {
 }
 
 function renderQuotaCompat(rawQuota: number, digits = 4): string {
-  return formatDC9UsageFromQuota(rawQuota, {
+  return formatQuotaWithCurrency(rawQuota, {
     digitsLarge: digits,
     digitsSmall: 6,
     abbreviate: false,
@@ -325,7 +325,7 @@ export function processChartData(
     let timeData = sortedModels.map((model) => {
       const stats = timeModelMap.get(time)?.get(model)
       const rawQuota = Number(stats?.quota) || 0
-      const usage = quotaUnitsToDC9CNY(rawQuota)
+      const usage = quotaUnitsToDollars(rawQuota)
       return {
         Time: time,
         Model: model,
@@ -361,7 +361,7 @@ export function processChartData(
     sortedModels.forEach((model) => {
       const stats = modelMap?.get(model)
       const rawQuota = Number(stats?.quota) || 0
-      const usage = quotaUnitsToDC9CNY(rawQuota)
+      const usage = quotaUnitsToDollars(rawQuota)
       timeSum += rawQuota
       const key = topAreaModels.has(model) ? model : otherLabel
       const prev = buckets.get(key) || { rawQuota: 0, usage: 0 }
@@ -757,7 +757,7 @@ export function processUserChartData(
   const rankValues = sorted.slice(0, limit).map(([username, quota]) => ({
     User: username,
     rawQuota: quota,
-    Usage: quotaUnitsToDC9CNY(quota),
+    Usage: quotaUnitsToDollars(quota),
   }))
 
   const userColorMap = topUsers.reduce<Record<string, string>>(
@@ -802,7 +802,7 @@ export function processUserChartData(
         Time: time,
         User: user,
         rawQuota: q,
-        Usage: quotaUnitsToDC9CNY(q),
+        Usage: quotaUnitsToDollars(q),
       })
     })
   })

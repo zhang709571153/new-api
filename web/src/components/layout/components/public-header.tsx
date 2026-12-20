@@ -181,11 +181,11 @@ export function PublicHeader(props: PublicHeaderProps) {
     <>
       <header
         className={cn(
-          'bg-background/85 text-foreground border-border/50 fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl',
+          'bg-background/85 text-foreground border-border/50 fixed inset-x-0 top-0 z-50 border-b pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-xl sm:pt-0',
           props.className
         )}
       >
-        <nav className='mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-6 py-4 sm:px-8'>
+        <nav className='mx-auto flex w-full max-w-6xl items-center justify-between gap-1 px-4 py-3 sm:gap-2 sm:px-8 sm:py-4'>
           <div className='flex min-w-0 items-center gap-3'>
             <Link
               to={homeUrl}

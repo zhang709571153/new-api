@@ -73,7 +73,13 @@ html[data-brand-site='computebolt'] .realyu-home {
 }
 
 html.dark[data-brand-site='computebolt'] .realyu-home {
-  background: linear-gradient(146deg, #0c1638 0%, #10142f 48%, #1b123a 78%, #10152c);
+  background: linear-gradient(
+    146deg,
+    #0c1638 0%,
+    #10142f 48%,
+    #1b123a 78%,
+    #10152c
+  );
 }
 
 html.dark[data-brand-site='iplk'] .site-logo-monochrome,

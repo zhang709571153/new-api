@@ -54,7 +54,19 @@ function BrandLogo(props: BrandLogoProps) {
       className='flex items-center gap-2 text-xl font-bold'
       onClick={props.onClick}
     >
-      <HeaderLogo src='' loading={false} logoLoaded />
+      {props.loading ? (
+        <Skeleton className='h-7 w-32' />
+      ) : (
+        props.displayLogo || (
+          <HeaderLogo
+            src=''
+            alt={props.displaySiteName}
+            loading={props.loading}
+            logoLoaded={props.logoLoaded}
+            className='h-7 w-auto'
+          />
+        )
+      )}
     </Link>
   )
 }

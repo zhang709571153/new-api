@@ -25,8 +25,7 @@ import { ModelBrandIcon } from '@/components/realyu-brand-icons'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { formatRealYuTokens } from '@/features/workspace/realyu-format'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatDC9UsageFromQuota } from '@/lib/currency'
-import { formatNumber } from '@/lib/format'
+import { formatNumber, formatQuota } from '@/lib/format'
 import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { useTheme } from '@/context/theme-provider'
 import {
@@ -247,7 +246,7 @@ export function ModelCharts(props: ModelChartsProps) {
                       {formatRealYuTokens(row.tokens, locale)}
                     </td>
                     <td className='py-2 text-right font-medium tabular-nums'>
-                      {formatDC9UsageFromQuota(row.quota)}
+                      {formatQuota(row.quota)}
                     </td>
                   </tr>
                 ))}

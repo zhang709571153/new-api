@@ -94,6 +94,9 @@ const BRAND_CARDS: BrandCardSpec[] = [
   {
     key: 'deepseek',
     title: 'DeepSeek',
+    zhDiscount: '8 折',
+    enDiscount: '20% off',
+    multiplier: '0.8x',
     activeBorder: 'border-blue-500/80 ring-1 ring-blue-500/25',
     activeBg:
       'bg-gradient-to-r from-blue-50/70 via-white to-blue-50/80 dark:from-blue-950/35 dark:via-card dark:to-blue-950/40',

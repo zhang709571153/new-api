@@ -16,14 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
-
-import { Wallet } from '@/features/wallet'
+import { createFileRoute, Navigate } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_authenticated/orders/')({
   component: OrdersRedirect,
 })
 
 function OrdersRedirect() {
-  return <Wallet initialTab='orders' />
+  return <Navigate to='/wallet' search={{ tab: 'orders' }} replace />
 }

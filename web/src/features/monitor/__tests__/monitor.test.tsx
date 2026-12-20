@@ -379,7 +379,6 @@ describe('mergeCatalogAndPerfMetrics & Gemini flat bucket aggregation', () => {
 
 describe('ModelAvailabilityPage & ModelAvailabilityBoard UI', () => {
   it('never shows an empty state when /api/pricing has models and 0 traffic was recorded', async () => {
-    const user = userEvent.setup()
     await act(() => i18next.changeLanguage('zhCN'))
     vi.mocked(getPerfMetricsSummary).mockResolvedValue({
       success: true,
@@ -390,13 +389,6 @@ describe('ModelAvailabilityPage & ModelAvailabilityBoard UI', () => {
     })
 
     await renderMonitorRoute(false)
-
-    // The board now opens on the historical 7-day window. Explicitly switch
-    // to the short window for the grey-bar shape asserted below.
-    const windowGroup = screen.getByRole('group', { name: '时间窗口' })
-    await user.click(
-      within(windowGroup).getByRole('button', { name: '近 90 分钟' })
-    )
 
     const grid = await screen.findByTestId('availability-grid')
     expect(within(grid).getByText('gpt-6.3-astra')).toBeVisible()
@@ -418,11 +410,6 @@ describe('ModelAvailabilityPage & ModelAvailabilityBoard UI', () => {
     )
 
     await renderMonitorRoute(false)
-
-    const windowGroup = screen.getByRole('group', { name: '时间窗口' })
-    await user.click(
-      within(windowGroup).getByRole('button', { name: '近 90 分钟' })
-    )
 
     const grid = await screen.findByTestId('availability-grid')
     const astraItem = grid.querySelector(
@@ -469,6 +456,7 @@ describe('ModelAvailabilityPage & ModelAvailabilityBoard UI', () => {
     await user.click(within(brandTabs).getByRole('tab', { name: '全部品牌' }))
 
     // Switch time windows: 近 24 小时 (hours=24) & 近 7 天 (hours=168)
+    const windowGroup = screen.getByRole('group', { name: '时间窗口' })
     await user.click(
       within(windowGroup).getByRole('button', { name: '近 24 小时' })
     )

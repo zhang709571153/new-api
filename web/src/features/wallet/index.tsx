@@ -30,7 +30,6 @@ import { useTranslation } from 'react-i18next'
 import { SectionPageLayout } from '@/components/layout'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { AffiliateLedgerDialog } from '@/features/affiliate'
 import type { PlanFundingScope } from '@/features/subscriptions/lib'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
@@ -95,7 +94,6 @@ export function Wallet(props: WalletProps) {
   const [paymentLoading, setPaymentLoading] = useState<string | null>(null)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [transferDialogOpen, setTransferDialogOpen] = useState(false)
-  const [affiliateLedgerOpen, setAffiliateLedgerOpen] = useState(false)
   const [billingDialogOpen, setBillingDialogOpen] = useState(() =>
     Boolean(props.initialShowHistory || props.initialTab === 'orders')
   )
@@ -122,12 +120,6 @@ export function Wallet(props: WalletProps) {
       ? 1
       : currency?.usdExchangeRate || 1
   }, [currency?.quotaDisplayType, currency?.usdExchangeRate])
-  // The wallet checkout amount is already a CNY face value on RealYu. Keep
-  // the exchange rate used by balance/pricing displays, while preventing a
-  // second 1-to-7 multiplication in the recharge form and confirmation dialog.
-  const topupDisplayExchangeRate = topupInfo?.currency_baseline
-    ? 1
-    : effectiveUsdExchangeRate
   const {
     amount: paymentAmount,
     calculating,
@@ -389,7 +381,10 @@ export function Wallet(props: WalletProps) {
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('Wallet')}</SectionPageLayout.Title>
         <SectionPageLayout.Content>
-          <div className='flex w-full max-w-5xl flex-col gap-7'>
+          <div
+            className='mx-auto flex w-full max-w-7xl flex-col gap-7'
+            data-slot='wallet-content'
+          >
             {activePayStatus && (
               <Alert
                 variant={activePayStatus === 'fail' ? 'destructive' : 'default'}
@@ -463,10 +458,8 @@ export function Wallet(props: WalletProps) {
                 redeeming={redeeming}
                 topupLink={topupInfo?.topup_link}
                 loading={topupLoading}
-                priceRatio={currency?.quotaDisplayType === 'CNY'
-                  ? 1
-                  : (status?.price as number) || 1}
-                usdExchangeRate={topupDisplayExchangeRate}
+                priceRatio={(status?.price as number) || 1}
+                usdExchangeRate={effectiveUsdExchangeRate}
                 onOpenBilling={(tab = 'topup') => {
                   setBillingOrderTab(tab)
                   setBillingDialogOpen(true)
@@ -502,18 +495,17 @@ export function Wallet(props: WalletProps) {
               </div>
             )}
 
-            {(user?.aff_quota ?? 0) > 0 ||
-              (user?.aff_frozen_quota ?? 0) > 0 ||
-              (user?.aff_history_quota ?? 0) > 0 ||
-              (user?.aff_count ?? 0) > 0 ? (
+            {(user?.aff_quota ?? 0) > 0 && (
               <AffiliateRewardsCard
                 user={user}
                 affiliateLink={affiliateLink}
                 onTransfer={() => setTransferDialogOpen(true)}
-                onViewLedger={() => setAffiliateLedgerOpen(true)}
+                complianceConfirmed={
+                  topupInfo?.payment_compliance_confirmed !== false
+                }
                 loading={affiliateLoading}
               />
-            ) : null}
+            )}
           </div>
         </SectionPageLayout.Content>
       </SectionPageLayout>
@@ -528,8 +520,7 @@ export function Wallet(props: WalletProps) {
         calculating={calculating}
         processing={processing || waffoProcessing || pancakeProcessing}
         discountRate={getDiscountRate()}
-        usdExchangeRate={topupDisplayExchangeRate}
-        currencyBaseline={topupInfo?.currency_baseline === true}
+        usdExchangeRate={effectiveUsdExchangeRate}
       />
 
       <TransferDialog
@@ -538,14 +529,6 @@ export function Wallet(props: WalletProps) {
         onConfirm={handleTransfer}
         availableQuota={user?.aff_quota ?? 0}
         transferring={transferring}
-      />
-
-      <AffiliateLedgerDialog
-        open={affiliateLedgerOpen}
-        onOpenChange={(open) => {
-          setAffiliateLedgerOpen(open)
-          if (!open) void fetchUser()
-        }}
       />
 
       <BillingHistoryDialog

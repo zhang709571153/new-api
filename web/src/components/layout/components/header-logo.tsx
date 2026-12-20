@@ -31,15 +31,15 @@ interface HeaderLogoProps {
 }
 
 export function HeaderLogo(props: HeaderLogoProps) {
-  // The public settings endpoint is shared by the mirror sites and can return
-  // the default RealYu logo while it is loading. The host mapping is the
-  // authoritative source for the visible brand on a mapped mirror domain.
+  // Status is shared by the mirror hosts and may still contain the default
+  // RealYu logo. The host mapping is authoritative for the visible header.
   const brand = getSiteBrand()
   const host =
     typeof window === 'undefined' ? '' : window.location.hostname.toLowerCase()
   const mappedBrand = SITE_BRANDS[host]
   const resolvedSrc = mappedBrand?.logo || props.src || DEFAULT_LOGO
-  const resolvedAlt = props.alt || mappedBrand?.name || brand.name || DEFAULT_SYSTEM_NAME
+  const resolvedAlt =
+    props.alt || mappedBrand?.name || brand.name || DEFAULT_SYSTEM_NAME
   const isMonochrome = brand.shortName === 'IPLK'
 
   if (isRealYuWordmarkSource(resolvedSrc)) {

@@ -40,6 +40,7 @@ import { defaultTopNavLinks } from '../config/top-nav.config'
 import { normalizeHref } from '../lib/url-utils'
 import type { TopNavLink } from '../types'
 import { Header } from './header'
+import { SystemBrand } from './system-brand'
 import { TopNav } from './top-nav'
 
 type AppHeaderProps = {
@@ -214,10 +215,16 @@ export function AppHeader(props: AppHeaderProps) {
   return (
     <Header className={props.className}>
       <div className='flex min-w-0 flex-1 items-center gap-2'>
+        <div
+          className='min-w-0 max-w-32 shrink-0 md:hidden'
+          data-slot='app-header-mobile-brand'
+        >
+          <SystemBrand variant='inline' />
+        </div>
         {props.leftContent ?? (
           <span
             data-slot='app-header-title'
-            className='text-foreground truncate text-base font-semibold tracking-tight sm:text-lg'
+            className='text-foreground hidden truncate text-base font-semibold tracking-tight sm:block sm:text-lg'
           >
             {resolvedTitle}
           </span>
@@ -274,11 +281,15 @@ export function AppHeader(props: AppHeaderProps) {
               </Button>
             ))}
           {showSearch && (
-            <Search className='w-8 flex-none [&>span]:hidden sm:[&>span]:inline' />
+            <Search className='hidden w-8 flex-none sm:flex [&>span]:hidden sm:[&>span]:inline' />
           )}
           <LanguageSwitcher />
           <ThemeSwitch />
-          {showConfigDrawer && <ConfigDrawer />}
+          {showConfigDrawer && (
+            <span className='hidden sm:inline-flex'>
+              <ConfigDrawer />
+            </span>
+          )}
           {showProfileDropdown && (
             <div className='flex items-center gap-1.5'>
               {isAdmin && (

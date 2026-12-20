@@ -20,9 +20,8 @@ For commercial licensing, please contact support@quantumnous.com
  * Application-wide constants
  */
 
-// System Configuration Defaults. Resolve these from the current mirror host so
-// the first render already uses the site's original identity before /api/status
-// completes.
+// System configuration defaults follow the current mirror host so the first
+// paint has the correct identity before /api/status finishes loading.
 import { getSiteBrand } from './site-brand'
 
 const DEFAULT_SITE_BRAND = getSiteBrand()

@@ -42,10 +42,7 @@ import {
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { toIntlLocale } from '@/i18n/languages'
-import {
-  formatCurrencyFromUSD,
-  formatDC9UsageAmount,
-} from '@/lib/currency'
+import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -211,19 +208,16 @@ export function WorkspaceOverview() {
 
   const todayTotals = useMemo(() => {
     const items = trendQuery.data ?? []
-    let costCny = 0
+    let costUsd = 0
     let requests = 0
     let tokens = 0
     for (const item of items) {
       if (!item || item.created_at < todayStartSec) continue
-      // DC9's imported usage ledger is already customer-facing CNY. The
-      // quota column only carries the storage scale, so do not apply the
-      // configured USD→CNY exchange rate to it a second time.
-      costCny += Math.max(0, Number(item.quota || 0)) / quotaPerUnit
+      costUsd += Math.max(0, Number(item.quota || 0)) / quotaPerUnit
       requests += Math.max(0, Number(item.count || 0))
       tokens += Math.max(0, Number(item.token_used || 0))
     }
-    return { costCny, requests, tokens }
+    return { costUsd, requests, tokens }
   }, [trendQuery.data, quotaPerUnit, todayStartSec])
 
   if (workspace.isError) {
@@ -237,8 +231,8 @@ export function WorkspaceOverview() {
 
   const cumulativeTokens =
     (data?.prompt_tokens ?? 0) + (data?.completion_tokens ?? 0)
-  const displayedSpentCny =
-    overviewPeriod === 'today' ? todayTotals.costCny : (data?.used_usd ?? 0)
+  const displayedSpentUsd =
+    overviewPeriod === 'today' ? todayTotals.costUsd : (data?.used_usd ?? 0)
   const displayedRequests =
     overviewPeriod === 'today' ? todayTotals.requests : (data?.requests ?? 0)
   const displayedTokens =
@@ -268,7 +262,7 @@ export function WorkspaceOverview() {
   }
 
   return (
-    <div className='w-full min-w-0 space-y-4'>
+    <div className='mx-auto w-full max-w-7xl min-w-0 space-y-4'>
       {/* Row 1: 使用概览 header + 今日 | 累计 toggle + 4 equal summary cards */}
       <section className='space-y-2.5' aria-label={t('Usage overview')}>
         <div className='flex flex-wrap items-center justify-between gap-2'>
@@ -366,7 +360,7 @@ export function WorkspaceOverview() {
                 className='mt-2 text-2xl font-semibold tabular-nums'
                 data-testid='workbench-actual-spending'
               >
-                {formatDC9UsageAmount(displayedSpentCny, {
+                {formatCurrencyFromUSD(displayedSpentUsd, {
                   locale,
                   digitsSmall: 4,
                 })}

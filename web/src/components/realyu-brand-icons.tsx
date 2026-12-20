@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { AudioLines, Video } from 'lucide-react'
+import { Video } from 'lucide-react'
 import { useId } from 'react'
 
 import {
@@ -27,7 +27,6 @@ import {
   type SetupOsKey,
   WORKBUDDY_ICON_PATH,
 } from '@/lib/realyu-brand'
-import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
 interface RealYuWordmarkProps {
@@ -182,16 +181,7 @@ const SPECIFIC_MODEL_ICONS: Record<string, IconSvgSpec> = {
 function resolveSpecificIconKey(
   model?: string,
   provider?: string
-):
-  | keyof typeof SPECIFIC_MODEL_ICONS
-  | 'gemini'
-  | 'video'
-  | 'audio'
-  | 'midjourney'
-  | 'pixverse'
-  | 'vidu'
-  | 'suno'
-  | null {
+): keyof typeof SPECIFIC_MODEL_ICONS | 'gemini' | 'video' | null {
   if (provider) {
     const p = provider.trim().toLowerCase()
     if (p === 'openai' || p === 'chatgpt') return 'openai'
@@ -199,11 +189,6 @@ function resolveSpecificIconKey(
     if (p === 'gemini' || p === 'google') return 'gemini'
     if (p === 'deepseek') return 'deepseek'
     if (p === 'video') return 'video'
-    if (p === 'audio' || p === 'music') return 'audio'
-    if (p === 'suno') return 'suno'
-    if (p === 'midjourney' || p === 'mj') return 'midjourney'
-    if (p === 'pixverse') return 'pixverse'
-    if (p === 'vidu') return 'vidu'
     if (p === 'bytedance' || p === 'seedance') return 'bytedance'
     if (p === 'doubao') return 'doubao'
     if (p === 'kling') return 'kling'
@@ -226,12 +211,6 @@ function resolveSpecificIconKey(
   }
   if (m.includes('claude')) return 'anthropic'
   if (m.includes('deepseek')) return 'deepseek'
-  if (m.includes('midjourney') || m.startsWith('mj-') || m.startsWith('mj_')) {
-    return 'midjourney'
-  }
-  if (m.includes('pixverse')) return 'pixverse'
-  if (m.includes('vidu')) return 'vidu'
-  if (m.includes('suno')) return 'suno'
   if (
     m.startsWith('gpt') ||
     m.startsWith('o1') ||
@@ -248,7 +227,6 @@ function resolveSpecificIconKey(
   }
   if (
     m.includes('seedance') ||
-    m.includes('seedream') ||
     m.includes('jimeng') ||
     m.includes('bytedance')
   ) {
@@ -261,22 +239,11 @@ function resolveSpecificIconKey(
   if (
     m.includes('qwen') ||
     m.includes('qwq') ||
-    m.includes('happywan') ||
     /^wan\d*(?:[.-]|$)/.test(m) ||
     m.includes('/wan') ||
     m.includes('wanx')
   ) {
     return 'qwen'
-  }
-  if (
-    m.includes('suno') ||
-    m.includes('yue2') ||
-    m.includes('transcribe') ||
-    m.includes('speech') ||
-    m.includes('sensevoice') ||
-    m.includes('realyu-asr')
-  ) {
-    return 'audio'
   }
   if (m.includes('grok')) return 'grok'
   if (m.includes('kimi') || m.includes('moonshot')) return 'kimi'
@@ -291,22 +258,6 @@ function resolveSpecificIconKey(
   if (/^magi(?:-|\d|$)/.test(m) || m.includes('/magi-')) return 'magi'
   if (isVideoModelName(m)) return 'video'
   return null
-}
-
-/**
- * Reports whether the model/provider has a first-party brand mapping in this
- * app. Plugin icons describe a transport or capability and can be generic
- * (for example, a video plugin may expose a Sora icon for several vendors),
- * so callers should prefer this mapping before using a plugin icon fallback.
- */
-// This helper is intentionally exported with the icon component module so all
-// model-brand consumers share the exact same resolution rules.
-// eslint-disable-next-line react/only-export-components
-export function hasModelBrandIcon(
-  model?: string,
-  provider?: string
-): boolean {
-  return resolveSpecificIconKey(model, provider) !== null
 }
 
 interface ModelBrandIconProps {
@@ -344,37 +295,6 @@ export function ModelBrandIcon({
         style={{ width: px, height: px }}
         className={cn('shrink-0 text-sky-600 dark:text-sky-400', className)}
       />
-    )
-  }
-
-  if (key === 'audio') {
-    return (
-      <AudioLines
-        aria-hidden='true'
-        style={{ width: px, height: px }}
-        className={cn('shrink-0 text-violet-600 dark:text-violet-400', className)}
-      />
-    )
-  }
-
-  if (
-    key === 'midjourney' ||
-    key === 'pixverse' ||
-    key === 'vidu' ||
-    key === 'suno'
-  ) {
-    let iconName = 'Suno'
-    if (key === 'midjourney') iconName = 'Midjourney'
-    else if (key === 'pixverse') iconName = 'PixVerse.Color'
-    else if (key === 'vidu') iconName = 'Vidu.Color'
-    return (
-      <span
-        aria-hidden='true'
-        style={{ width: px, height: px }}
-        className={cn('inline-flex shrink-0 items-center', className)}
-      >
-        {getLobeIcon(iconName, typeof size === 'number' ? size : 18)}
-      </span>
     )
   }
 

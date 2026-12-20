@@ -473,6 +473,8 @@ describe('RealYu /pricing and HomeModels CNY 0.1x alignment', () => {
 
     const deepseekCard = screen.getByTestId('pricing-brand-deepseek')
     expect(deepseekCard).toHaveTextContent('DeepSeek')
+    expect(deepseekCard).toHaveTextContent('8 折')
+    expect(deepseekCard).toHaveTextContent('0.8x')
     expect(deepseekCard.querySelector('svg')).not.toBeNull()
 
     await user.click(claudeCard)
