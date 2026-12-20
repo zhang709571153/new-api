@@ -120,7 +120,7 @@ export function DocsPage() {
 
   return (
     <PublicLayout showMainContainer={false}>
-      <div className='mx-auto grid w-full max-w-7xl min-w-0 gap-7 px-4 pt-24 pb-10 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]'>
+      <div className='grid w-full min-w-0 gap-7 px-4 pt-24 pb-10 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]'>
         <aside
           className='min-w-0 lg:sticky lg:top-24 lg:self-start'
           data-testid='docs-navigation'

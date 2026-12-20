@@ -48,6 +48,21 @@ type AffiliateLedger struct {
 	UpdatedAt            int64   `json:"updated_at" gorm:"autoUpdateTime;column:updated_at"`
 }
 
+// AffiliateInviteeSummary is the customer-facing summary of one account that
+// joined through the current user's invitation code. It deliberately exposes
+// only masked contact data and settled payment/rebate aggregates.
+type AffiliateInviteeSummary struct {
+	UserID            int     `json:"user_id"`
+	Username          string  `json:"username"`
+	Email             string  `json:"email"`
+	CreatedAt         int64   `json:"created_at"`
+	RebateCount       int     `json:"rebate_count"`
+	TotalPaidAmount   float64 `json:"total_paid_amount"`
+	TotalPaidCurrency string  `json:"total_paid_currency,omitempty"`
+	TotalRebate       int     `json:"total_rebate"`
+	LastPaidAt        int64   `json:"last_paid_at,omitempty"`
+}
+
 var (
 	ErrAffiliateQuotaEmpty = errors.New("affiliate quota is empty")
 )
@@ -330,6 +345,97 @@ func ListAffiliateLedger(userID int, pageInfo *common.PageInfo, action string) (
 	}
 	hydrateAffiliateLedgerNames(rows)
 	return rows, total, nil
+}
+
+// ListAffiliateInvitees returns every account directly attributed to an
+// inviter, including invitees that have not paid yet. Rebate rows are
+// aggregated in Go to keep the query portable across SQLite, MySQL and
+// PostgreSQL deployments.
+func ListAffiliateInvitees(inviterID int) ([]*AffiliateInviteeSummary, error) {
+	if inviterID <= 0 {
+		return []*AffiliateInviteeSummary{}, nil
+	}
+	var users []User
+	if err := DB.Select("id, username, email, created_at").Where("inviter_id = ?", inviterID).Order("created_at DESC, id DESC").Find(&users).Error; err != nil {
+		return nil, err
+	}
+	if len(users) == 0 {
+		return []*AffiliateInviteeSummary{}, nil
+	}
+	var ledgers []AffiliateLedger
+	if err := DB.Where("user_id = ? AND action = ?", inviterID, AffiliateLedgerActionAccrue).Order("id ASC").Find(&ledgers).Error; err != nil {
+		return nil, err
+	}
+	type aggregate struct {
+		count       int
+		paid        float64
+		currency    string
+		rebate      int
+		lastPaidAt  int64
+		currencySet bool
+	}
+	aggregates := make(map[int]*aggregate, len(users))
+	for _, row := range ledgers {
+		if row.SourceUserID <= 0 {
+			continue
+		}
+		a := aggregates[row.SourceUserID]
+		if a == nil {
+			a = &aggregate{}
+			aggregates[row.SourceUserID] = a
+		}
+		a.count++
+		if row.PaymentAmount > 0 {
+			a.paid += row.PaymentAmount
+		}
+		if row.Amount > 0 {
+			a.rebate += row.Amount
+		}
+		if row.CreatedAt > a.lastPaidAt {
+			a.lastPaidAt = row.CreatedAt
+		}
+		currency := strings.ToUpper(strings.TrimSpace(row.PaymentCurrency))
+		if currency != "" {
+			if !a.currencySet {
+				a.currency = currency
+				a.currencySet = true
+			} else if a.currency != currency {
+				a.currency = "MIXED"
+			}
+		}
+	}
+	result := make([]*AffiliateInviteeSummary, 0, len(users))
+	for _, user := range users {
+		a := aggregates[user.Id]
+		item := &AffiliateInviteeSummary{
+			UserID:    user.Id,
+			Username:  user.Username,
+			Email:     maskAffiliateEmail(user.Email),
+			CreatedAt: user.CreatedAt,
+		}
+		if a != nil {
+			item.RebateCount = a.count
+			item.TotalPaidAmount = a.paid
+			item.TotalPaidCurrency = a.currency
+			item.TotalRebate = a.rebate
+			item.LastPaidAt = a.lastPaidAt
+		}
+		result = append(result, item)
+	}
+	return result, nil
+}
+
+func maskAffiliateEmail(email string) string {
+	email = strings.TrimSpace(email)
+	parts := strings.SplitN(email, "@", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return email
+	}
+	local := parts[0]
+	if len(local) <= 2 {
+		return local[:1] + "***@" + parts[1]
+	}
+	return local[:2] + "***@" + parts[1]
 }
 
 func ListAllAffiliateLedger(userID, sourceUserID int, action string, pageInfo *common.PageInfo) ([]*AffiliateLedger, int64, error) {

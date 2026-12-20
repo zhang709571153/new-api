@@ -62,7 +62,11 @@ import {
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatCurrencyFromUSD, getCurrencyLabel } from '@/lib/currency'
+import {
+  formatCurrencyFromUSD,
+  formatDC9UsageAmount,
+  getCurrencyLabel,
+} from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
@@ -87,7 +91,6 @@ import {
   REALYU_PRIMARY_PILL_CLASS,
   REALYU_SECONDARY_PILL_CLASS,
 } from './realyu-format'
-import { SubscriptionBalance } from './subscription-balance'
 import { TeamSetup } from './team-setup'
 
 type TeamSubTab = 'members' | 'usage' | 'requests'
@@ -197,6 +200,8 @@ export function MyTeam() {
 
   const money = (value: number) =>
     formatCurrencyFromUSD(value, { locale, digitsSmall: 4 })
+  const usageMoney = (value: number) =>
+    formatDC9UsageAmount(value, { locale, digitsSmall: 4 })
 
   const seatLimit = Number(data?.team?.seat_limit || 0)
   const seatUsed = Number(data?.team?.seat_used ?? data?.members.length ?? 0)
@@ -225,17 +230,16 @@ export function MyTeam() {
 
   const teamWeeklyAvailableUsd = useMemo(() => {
     if (activeTeamSub && activeTeamSub.end_time > nowSeconds) {
-      const totalRem = Math.max(
-        0,
-        (activeTeamSub.amount_total || 0) - (activeTeamSub.amount_used || 0)
-      )
       const weeklyRem = activeTeamSub.weekly_amount
         ? Math.max(
             0,
             activeTeamSub.weekly_amount - (activeTeamSub.weekly_used || 0)
           )
-        : totalRem
-      return Math.min(totalRem, weeklyRem) / quotaPerUnit
+        : Math.max(
+            0,
+            (activeTeamSub.amount_total || 0) - (activeTeamSub.amount_used || 0)
+          )
+      return weeklyRem / quotaPerUnit
     }
     return data?.pool_balance_usd ?? 0
   }, [activeTeamSub, data?.pool_balance_usd, nowSeconds, quotaPerUnit])
@@ -426,7 +430,7 @@ export function MyTeam() {
                 {formatNumber(item.completion_tokens, locale)}
               </TableCell>
               <TableCell className='text-right text-xs font-medium tabular-nums'>
-                {money(item.cost_usd)}
+                {usageMoney(item.cost_usd)}
               </TableCell>
             </TableRow>
           ))}
@@ -445,7 +449,7 @@ export function MyTeam() {
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('My team')}</SectionPageLayout.Title>
       <SectionPageLayout.Content>
-        <div className='mx-auto max-w-6xl min-w-0 space-y-4'>
+        <div className='w-full min-w-0 space-y-4'>
           {team.isPending && <Skeleton className='h-48 w-full' />}
           {team.isError && <ErrorState onRetry={() => void team.refetch()} />}
           {!team.isPending && !team.isError && !data?.team && (
@@ -977,13 +981,13 @@ export function MyTeam() {
                                   {renderMemberWeeklyLimit(member)}
                                 </TableCell>
                                 <TableCell className='text-right tabular-nums'>
-                                  {money(member.weekly_used_usd ?? 0)}
+                                  {usageMoney(member.weekly_used_usd ?? 0)}
                                 </TableCell>
                                 <TableCell className='text-right font-semibold tabular-nums'>
                                   {money(member.balance_usd)}
                                 </TableCell>
                                 <TableCell className='text-right tabular-nums'>
-                                  {money(member.used_usd)}
+                                  {usageMoney(member.used_usd)}
                                 </TableCell>
                                 <TableCell
                                   className='text-right tabular-nums'
@@ -1082,7 +1086,7 @@ export function MyTeam() {
                       },
                       {
                         title: t('Team spending'),
-                        value: money(
+                        value: usageMoney(
                           data.members.reduce(
                             (sum, member) => sum + member.used_usd,
                             0
@@ -1110,11 +1114,6 @@ export function MyTeam() {
                       </Card>
                     ))}
                   </div>
-
-                  <SubscriptionBalance
-                    title={t('Team subscription')}
-                    subscriptions={data.subscriptions}
-                  />
 
                   <Card className='min-w-0 overflow-hidden'>
                     <CardHeader>
@@ -1156,7 +1155,7 @@ export function MyTeam() {
                                 )}
                               </TableCell>
                               <TableCell className='text-right font-medium tabular-nums'>
-                                {money(m.used_usd)}
+                                {usageMoney(m.used_usd)}
                               </TableCell>
                             </TableRow>
                           ))}

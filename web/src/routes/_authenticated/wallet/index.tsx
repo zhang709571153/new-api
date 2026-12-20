@@ -23,6 +23,7 @@ import { Wallet } from '@/features/wallet'
 
 const walletSearchSchema = z.object({
   show_history: z.boolean().optional().catch(undefined),
+  affiliate: z.boolean().optional().catch(undefined),
   tab: z
     .enum(['recharge', 'subscription', 'orders'])
     .optional()
@@ -42,6 +43,7 @@ function RouteComponent() {
   return (
     <Wallet
       initialShowHistory={search.show_history}
+      initialAffiliateOpen={search.affiliate}
       initialTab={search.tab}
       initialScope={search.scope}
       payStatus={search.pay}

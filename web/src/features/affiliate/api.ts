@@ -18,12 +18,29 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
 
-import type { AffiliateLedgerPage, AffiliateLedgerQuery } from './types'
+import type {
+  AffiliateLedgerPage,
+  AffiliateLedgerQuery,
+  AffiliateSummary,
+} from './types'
 
 interface AffiliateLedgerResponse {
   success: boolean
   message?: string
   data?: AffiliateLedgerPage
+}
+
+interface AffiliateSummaryResponse {
+  success: boolean
+  message?: string
+  data?: AffiliateSummary
+}
+
+export async function getAffiliateSummary(): Promise<AffiliateSummaryResponse> {
+  const response = await api.get<AffiliateSummaryResponse>(
+    '/api/user/aff/summary'
+  )
+  return response.data
 }
 
 export async function getAffiliateLedger(

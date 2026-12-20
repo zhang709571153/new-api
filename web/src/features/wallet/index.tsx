@@ -36,6 +36,7 @@ import { useSystemConfig } from '@/hooks/use-system-config'
 import { getSelf } from '@/lib/api'
 
 import { AffiliateRewardsCard } from './components/affiliate-rewards-card'
+import { AffiliateDetailsDialog } from '@/features/affiliate'
 import {
   BillingHistoryDialog,
   type BillingOrderTab,
@@ -73,6 +74,7 @@ export type WalletPayStatusParam = 'success' | 'fail' | 'pending'
 
 interface WalletProps {
   initialShowHistory?: boolean
+  initialAffiliateOpen?: boolean
   initialTab?: WalletTabParam
   initialScope?: PlanFundingScope
   payStatus?: WalletPayStatusParam
@@ -94,6 +96,9 @@ export function Wallet(props: WalletProps) {
   const [paymentLoading, setPaymentLoading] = useState<string | null>(null)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [transferDialogOpen, setTransferDialogOpen] = useState(false)
+  const [affiliateDetailsOpen, setAffiliateDetailsOpen] = useState(() =>
+    Boolean(props.initialAffiliateOpen)
+  )
   const [billingDialogOpen, setBillingDialogOpen] = useState(() =>
     Boolean(props.initialShowHistory || props.initialTab === 'orders')
   )
@@ -167,6 +172,10 @@ export function Wallet(props: WalletProps) {
       window.history.replaceState({}, '', window.location.pathname)
     }
   }, [props.initialShowHistory, props.initialTab])
+
+  useEffect(() => {
+    if (props.initialAffiliateOpen) setAffiliateDetailsOpen(true)
+  }, [props.initialAffiliateOpen])
 
   useEffect(() => {
     let targetId = ''
@@ -495,11 +504,12 @@ export function Wallet(props: WalletProps) {
               </div>
             )}
 
-            {(user?.aff_quota ?? 0) > 0 && (
+            {!userLoading && (
               <AffiliateRewardsCard
                 user={user}
                 affiliateLink={affiliateLink}
                 onTransfer={() => setTransferDialogOpen(true)}
+                onViewRecords={() => setAffiliateDetailsOpen(true)}
                 complianceConfirmed={
                   topupInfo?.payment_compliance_confirmed !== false
                 }
@@ -529,6 +539,11 @@ export function Wallet(props: WalletProps) {
         onConfirm={handleTransfer}
         availableQuota={user?.aff_quota ?? 0}
         transferring={transferring}
+      />
+
+      <AffiliateDetailsDialog
+        open={affiliateDetailsOpen}
+        onOpenChange={setAffiliateDetailsOpen}
       />
 
       <BillingHistoryDialog

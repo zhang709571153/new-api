@@ -26,6 +26,10 @@ export interface AffiliateLedgerRow {
   source_order_id?: number
   source_order_type?: string
   trade_no?: string
+  inviter_username?: string
+  inviter_display_name?: string
+  invitee_username?: string
+  invitee_display_name?: string
   action: AffiliateLedgerAction
   amount: number
   payment_amount?: number
@@ -38,6 +42,35 @@ export interface AffiliateLedgerRow {
   aff_history_quota_after?: number
   created_at?: number
   updated_at?: number
+}
+
+export interface AffiliateInviteeSummary {
+  user_id: number
+  username: string
+  email: string
+  created_at: number
+  rebate_count: number
+  total_paid_amount: number
+  total_paid_currency?: string
+  total_rebate: number
+  last_paid_at?: number
+}
+
+export interface AffiliateSummary {
+  aff_code: string
+  aff_count: number
+  aff_quota: number
+  aff_frozen_quota: number
+  aff_history_quota: number
+  inviter_id: number
+  affiliate_enabled: boolean
+  effective_rebate_rate_percent: number
+  rebate_rate_percent?: number
+  rebated_invitee_count: number
+  total_rebate_orders: number
+  total_invitee_paid_amount: number
+  total_invitee_paid_currency?: string
+  invitees: AffiliateInviteeSummary[]
 }
 
 export interface AffiliateLedgerPage {

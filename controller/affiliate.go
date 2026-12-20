@@ -24,20 +24,50 @@ func GetAffiliateSummary(c *gin.Context) {
 		return
 	}
 	setting := operation_setting.GetAffiliateSetting()
-	data := gin.H{
-		"aff_code":          user.AffCode,
-		"aff_count":         user.AffCount,
-		"aff_quota":         user.AffQuota,
-		"aff_frozen_quota":  user.AffFrozenQuota,
-		"aff_history_quota": user.AffHistoryQuota,
-		"inviter_id":        user.InviterId,
-		"affiliate_enabled": setting != nil && setting.Enabled,
-		"rebate_rate_percent": func() float64 {
-			if setting == nil {
-				return 0
+	invitees, err := model.ListAffiliateInvitees(c.GetInt("id"))
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	rebatedInvitees := 0
+	totalRebateOrders := 0
+	var totalInviteePaid float64
+	paidCurrency := ""
+	for _, invitee := range invitees {
+		if invitee.RebateCount > 0 {
+			rebatedInvitees++
+		}
+		totalRebateOrders += invitee.RebateCount
+		totalInviteePaid += invitee.TotalPaidAmount
+		if invitee.TotalPaidCurrency != "" {
+			if paidCurrency == "" {
+				paidCurrency = invitee.TotalPaidCurrency
+			} else if paidCurrency != invitee.TotalPaidCurrency {
+				paidCurrency = "MIXED"
 			}
-			return setting.RebateRatePercent
-		}(),
+		}
+	}
+	rate := 0.0
+	if user.AffRebateRatePercent != nil {
+		rate = *user.AffRebateRatePercent
+	} else if setting != nil {
+		rate = setting.RebateRatePercent
+	}
+	data := gin.H{
+		"aff_code":                      user.AffCode,
+		"aff_count":                     user.AffCount,
+		"aff_quota":                     user.AffQuota,
+		"aff_frozen_quota":              user.AffFrozenQuota,
+		"aff_history_quota":             user.AffHistoryQuota,
+		"inviter_id":                    user.InviterId,
+		"affiliate_enabled":             setting != nil && setting.Enabled,
+		"effective_rebate_rate_percent": rate,
+		"rebate_rate_percent":           rate,
+		"rebated_invitee_count":         rebatedInvitees,
+		"total_rebate_orders":           totalRebateOrders,
+		"total_invitee_paid_amount":     totalInviteePaid,
+		"total_invitee_paid_currency":   paidCurrency,
+		"invitees":                      invitees,
 	}
 	common.ApiSuccess(c, data)
 }
