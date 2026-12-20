@@ -45,6 +45,7 @@ import {
   HOME_BRAND_META,
   HOME_GENERAL_BRAND_ORDER,
   HOME_MEDIA_BRAND_ORDER,
+  HOME_PUBLIC_DISCOUNT_RATIOS,
   resolveModelDescriptionKey,
   standardTokenRates,
   taskModelRateSummary,
@@ -90,7 +91,7 @@ type BrandPillItem = {
 
 const CATEGORY_TABS: readonly { key: HomeCategoryKey; labelKey: string }[] = [
   { key: 'general', labelKey: 'General models' },
-  { key: 'media', labelKey: 'Images & Video' },
+  { key: 'media', labelKey: 'Video' },
   { key: 'other', labelKey: 'Other' },
 ] as const
 
@@ -197,11 +198,13 @@ export function HomeModels() {
         ? null
         : taskModelRateSummary(model, defaultRatio)
       const isTask = Boolean(taskRates && !tokenRates)
-      const discountRatio = computeModelDiscountRatio(
+      const computedDiscountRatio = computeModelDiscountRatio(
         model,
         defaultRatio,
         usdToCnyRate
       )
+      const discountRatio =
+        HOME_PUBLIC_DISCOUNT_RATIOS[brand] ?? computedDiscountRatio
 
       return {
         id: model.model_name,
@@ -234,7 +237,7 @@ export function HomeModels() {
         setSelectedId(matched.id)
         return
       }
-      // If clicked a video model not yet in catalog, switch to Images & Video
+      // If clicked a video model not yet in catalog, switch to Video
       if (
         /seedance|kling|minimax|hailuo|wan\d|grok-imagine-video|magi|veo|sora/i.test(
           normalizedTarget
@@ -392,7 +395,9 @@ export function HomeModels() {
             {t('The right model for your next idea.')}
           </h2>
           <p className='realyu-home-muted mt-3 text-sm sm:text-base'>
-            {t('Browse models by provider and compare capabilities and prices.')}
+            {t(
+              'Browse models by provider and compare capabilities and prices.'
+            )}
           </p>
         </div>
 
@@ -615,7 +620,9 @@ export function HomeModels() {
               {t('See how usage becomes cost.')}
             </h2>
             <p className='realyu-home-muted mt-3 text-sm leading-relaxed'>
-              {t('Adjust the tokens to estimate your cost. No request is sent.')}
+              {t(
+                'Adjust the tokens to estimate your cost. No request is sent.'
+              )}
             </p>
             <p className='realyu-home-muted mt-2 text-xs leading-relaxed'>
               {t(

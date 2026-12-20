@@ -78,6 +78,9 @@ export function resolveLegacyRoute(rawHref: string): string | null {
   if (pathname === '/forbidden') {
     return buildTargetHref('/403', source)
   }
+  if (pathname === '/home') {
+    return buildTargetHref('/', source)
+  }
   if (pathname === '/console/topup') {
     return buildTargetHref('/wallet', source)
   }

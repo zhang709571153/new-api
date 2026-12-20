@@ -382,7 +382,9 @@ describe('RealYu /pricing and HomeModels CNY 0.1x alignment', () => {
     expect(within(astraCard).getByText('¥0.70')).toBeVisible()
     expect(within(astraCard).getByText('¥35.00')).toBeVisible()
     expect(within(astraCard).getByText('缓存读取')).toBeVisible()
-    expect(within(astraCard).getByText('人民币 / 百万 Token · 起价')).toBeVisible()
+    expect(
+      within(astraCard).getByText('人民币 / 百万 Token · 起价')
+    ).toBeVisible()
 
     // Pricing directory guidance link
     const pricingLink = screen.getByRole('link', { name: '查看全部模型价卡' })
@@ -395,8 +397,8 @@ describe('RealYu /pricing and HomeModels CNY 0.1x alignment', () => {
     expect(screen.getByText('¥0.21')).toBeVisible()
     expect(screen.getByText('¥10.50')).toBeVisible()
 
-    // Switch to Images & Video category -> $0.4 * 0.1 * 7 = ¥0.28 to $0.8 * 0.1 * 7 = ¥0.56
-    await user.click(screen.getByRole('button', { name: '图片与视频' }))
+    // Switch to Video category -> $0.4 * 0.1 * 7 = ¥0.28 to $0.8 * 0.1 * 7 = ¥0.56
+    await user.click(screen.getByRole('button', { name: '视频' }))
     expect(screen.getByRole('button', { name: /Kling/i })).toBeVisible()
     expect(screen.getByText('¥0.28 – ¥0.56')).toBeVisible()
   })
@@ -438,12 +440,15 @@ describe('RealYu /pricing and HomeModels CNY 0.1x alignment', () => {
 
     // Modality tabs & search box
     const modalityTabs = screen.getByTestId('pricing-modality-tabs')
-    expect(within(modalityTabs).getByRole('tab', { name: '文本' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
-    expect(within(modalityTabs).getByRole('tab', { name: '图片' })).toBeVisible()
-    expect(within(modalityTabs).getByRole('tab', { name: '视频' })).toBeVisible()
+    expect(
+      within(modalityTabs).getByRole('tab', { name: '文本' })
+    ).toHaveAttribute('aria-selected', 'true')
+    expect(
+      within(modalityTabs).getByRole('tab', { name: '图片' })
+    ).toBeVisible()
+    expect(
+      within(modalityTabs).getByRole('tab', { name: '视频' })
+    ).toBeVisible()
     expect(
       within(modalityTabs).getByRole('tab', { name: '语音与音乐' })
     ).toBeVisible()

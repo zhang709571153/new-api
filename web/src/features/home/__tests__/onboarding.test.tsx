@@ -47,7 +47,10 @@ import {
   useSystemConfigStore,
 } from '@/stores/system-config-store'
 
-import { standardTokenRates } from '../components/home-model-rates'
+import {
+  collapseAndSortHomeModels,
+  standardTokenRates,
+} from '../components/home-model-rates'
 import { SimpleHome } from '../components/simple-home'
 
 vi.mock('@/features/performance-metrics/api', () => ({
@@ -224,6 +227,34 @@ async function renderHome(authenticated = false) {
 }
 
 describe('RealYu Homepage visual, animation, discount card & availability parity', () => {
+  it('suppresses models unavailable on the public DC9 homepage while retaining supported models', () => {
+    const names = [
+      'gpt-5.6-sol',
+      'gpt-6-luna',
+      'seedance-2.0',
+      'gpt-image-2',
+      'whisper-1',
+      'deepseek-v3.2',
+      'gpt-6.3-astra',
+      'seedance-2.5',
+    ]
+    const visible = collapseAndSortHomeModels(
+      names.map((model_name, id) => ({
+        id,
+        model_name,
+        quota_type: 0,
+        model_ratio: 1,
+        completion_ratio: 1,
+        enable_groups: ['default'],
+      })) as PricingModel[]
+    )
+
+    expect(visible.map((model) => model.model_name)).toEqual([
+      'gpt-6.3-astra',
+      'seedance-2.5',
+    ])
+  })
+
   it('renders top vendor logos, hero title & CTAs, marquee ticker, 3 value cards, and embedded availability board', async () => {
     await act(() => i18next.changeLanguage('zhCN'))
     useSystemConfigStore.getState().setConfig({
@@ -267,7 +298,9 @@ describe('RealYu Homepage visual, animation, discount card & availability parity
     expect(within(primaryList).getByText('GPT-6.3 Astra')).toBeVisible()
     expect(within(primaryList).getByText('Claude Opus 5.5')).toBeVisible()
     expect(within(primaryList).getByText('Gemini 4 Carbon')).toBeVisible()
-    expect(within(primaryList).getByText('DeepSeek V3.2')).toBeVisible()
+    expect(
+      within(primaryList).queryByText('DeepSeek V3.2')
+    ).not.toBeInTheDocument()
 
     // 3 horizontal value cards
     expect(screen.getByText('轻松接入')).toBeVisible()
@@ -315,13 +348,13 @@ describe('RealYu Homepage visual, animation, discount card & availability parity
 
     await renderHome(false)
 
-    // Category tabs: 通用 | 图片与视频 | 其他
+    // Category tabs: 通用 | 视频 | 其他
     const categorySwitch = screen.getByTestId('model-category-switch')
     expect(
       within(categorySwitch).getByRole('button', { name: '通用' })
     ).toHaveAttribute('aria-pressed', 'true')
     expect(
-      within(categorySwitch).getByRole('button', { name: '图片与视频' })
+      within(categorySwitch).getByRole('button', { name: '视频' })
     ).toHaveAttribute('aria-pressed', 'false')
     expect(
       within(categorySwitch).getByRole('button', { name: '其他' })
@@ -359,26 +392,24 @@ describe('RealYu Homepage visual, animation, discount card & availability parity
     expect(sol62).toHaveTextContent('¥0.0875')
 
     // Switch brand pill to Gemini -> collapsed flat Gemini 4 Carbon card
-    await user.click(
-      within(discountPills).getByRole('tab', { name: /Gemini/ })
-    )
+    await user.click(within(discountPills).getByRole('tab', { name: /Gemini/ }))
     expect(
       within(catalog).getByRole('button', { name: /Gemini 4 Carbon/ })
     ).toBeVisible()
 
-    // Clicking Seedance 2.5 in the hero marquee jumps to Images & Video category
+    // Clicking Seedance 2.5 in the hero marquee jumps to Video category
     const primaryMarquee = screen.getByTestId('hero-marquee-primary')
     await user.click(
       within(primaryMarquee).getByRole('button', { name: 'Seedance 2.5' })
     )
     await waitFor(() =>
       expect(
-        within(categorySwitch).getByRole('button', { name: '图片与视频' })
+        within(categorySwitch).getByRole('button', { name: '视频' })
       ).toHaveAttribute('aria-pressed', 'true')
     )
     expect(
       within(catalog).getByRole('button', { name: /Seedance 2\.5/ })
-    ).toBeVisible()
+    ).toHaveTextContent('0.8x')
   })
 
   it('does not invent rates when the public catalog is empty', async () => {

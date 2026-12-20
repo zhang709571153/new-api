@@ -68,7 +68,6 @@ export const HOME_GENERAL_BRAND_ORDER: readonly HomeBrandKey[] = [
   'openai',
   'anthropic',
   'gemini',
-  'deepseek',
   'qwen',
   'grok',
   'kimi',
@@ -120,6 +119,19 @@ export const HOME_BRAND_META: Record<HomeBrandKey, HomeBrandMeta> = {
   kimi: { key: 'kimi', labelKey: 'Kimi', iconProvider: 'kimi' },
   zhipu: { key: 'zhipu', labelKey: 'GLM', iconProvider: 'zhipu' },
   other: { key: 'other', labelKey: 'Other brands' },
+}
+
+/**
+ * Public homepage badges are the customer-facing DC9 price-card commitments.
+ * They describe the published brand multiplier and never alter billing math.
+ */
+export const HOME_PUBLIC_DISCOUNT_RATIOS: Partial<
+  Record<HomeBrandKey, number>
+> = {
+  openai: 0.125,
+  anthropic: 0.24,
+  gemini: 0.16,
+  seedance: 0.8,
 }
 
 /**
@@ -214,9 +226,8 @@ export function classifyHomeCategory(model: PricingModel): HomeCategoryKey {
 
   if (
     UTILITY_OTHER_PATTERN.test(seg) ||
-    endpoints.every(
-      (ep) => ep === 'embeddings' || ep === 'jina-rerank'
-    ) && endpoints.length > 0
+    (endpoints.every((ep) => ep === 'embeddings' || ep === 'jina-rerank') &&
+      endpoints.length > 0)
   ) {
     return 'other'
   }
@@ -699,9 +710,7 @@ export function formatModelDisplayTitle(modelName: string): string {
     return `GPT-${gptMatch[1]} ${titleCaseWord(gptMatch[2])}`
   }
 
-  const claudeMatch = seg.match(
-    /^claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?$/
-  )
+  const claudeMatch = seg.match(/^claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?$/)
   if (claudeMatch) {
     return `Claude ${titleCaseWord(claudeMatch[1])} ${claudeMatch[2]}.${claudeMatch[3]}`
   }
@@ -726,7 +735,9 @@ export function formatModelDisplayTitle(modelName: string): string {
     return seg
       .replace(/^deepseek-/, 'DeepSeek ')
       .split('-')
-      .map((part) => (/^(?:v\d|r\d)/i.test(part) ? part.toUpperCase() : titleCaseWord(part)))
+      .map((part) =>
+        /^(?:v\d|r\d)/i.test(part) ? part.toUpperCase() : titleCaseWord(part)
+      )
       .join(' ')
   }
 
@@ -851,6 +862,20 @@ export function collapseAndSortHomeModels(
 
   for (const model of models) {
     const seg = normalizeSegment(model.model_name)
+    // These catalog entries are intentionally unavailable on the public DC9
+    // homepage. They remain in the private pricing and monitoring surfaces.
+    if (
+      /^gpt-5\.6(?:-|$)/.test(seg) ||
+      /luna(?:-|$)/.test(seg) ||
+      /^seedance-2\.0(?:-|$)/.test(seg) ||
+      seg.startsWith('deepseek-') ||
+      /(?:image|transcrib|transcript|speech|sensevoice|whisper|\basr\b)/i.test(
+        seg
+      ) ||
+      isImageCatalogModel(seg)
+    ) {
+      continue
+    }
     if (hasFable52 && seg === 'claude-fable-5-1') continue
     if (hasModernGpt && !onlyLegacyFixture && seg === 'gpt-5.5') continue
 

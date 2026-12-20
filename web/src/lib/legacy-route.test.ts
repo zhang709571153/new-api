@@ -25,6 +25,7 @@ describe('legacy frontend route migration', () => {
     const routes = {
       '/login': '/sign-in',
       '/forbidden': '/403',
+      '/home': '/',
       '/console': '/dashboard',
       '/console/models': '/models',
       '/console/deployment': '/models/deployments',
@@ -49,6 +50,9 @@ describe('legacy frontend route migration', () => {
   test('preserves search and hash while applying route-specific behavior', () => {
     expect(resolveLegacyRoute('/login?redirect=%2Fkeys#continue')).toBe(
       '/sign-in?redirect=%2Fkeys#continue'
+    )
+    expect(resolveLegacyRoute('/home?from=bookmark#models')).toBe(
+      '/?from=bookmark#models'
     )
     expect(resolveLegacyRoute('/console/topup?source=email#orders')).toBe(
       '/wallet?source=email#orders'

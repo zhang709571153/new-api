@@ -38,13 +38,9 @@ const HERO_PROVIDERS = [
 const HERO_MARQUEE_MODELS = [
   { id: 'seedance-2.5', name: 'Seedance 2.5' },
   { id: 'seedance-2.5-flash', name: 'Seedance 2.5 Flash' },
-  { id: 'seedance-2.0', name: 'Seedance 2.0' },
-  { id: 'seedance-2.0-fast', name: 'Seedance 2.0 Fast' },
-  { id: 'seedance-2.0-mini', name: 'Seedance 2.0 Mini' },
   { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra' },
   { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' },
   { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
-  { id: 'deepseek-v3.2', name: 'DeepSeek V3.2' },
   { id: 'kling-v4.0', name: 'Kling 4.0' },
   { id: 'minimax-h3', name: 'MiniMax Hailuo H3' },
   { id: 'wan3.0-video', name: 'Wan 3.0 Video' },
@@ -205,7 +201,7 @@ export function SimpleHome(props: { isAuthenticated: boolean }) {
 
       <section
         data-testid='home-model-availability'
-        className='mx-auto max-w-6xl px-6 pb-20 sm:px-8'
+        className='mx-auto max-w-6xl px-6 pt-8 pb-20 sm:px-8 sm:pt-10'
       >
         <ModelAvailabilityBoard embedded />
       </section>
