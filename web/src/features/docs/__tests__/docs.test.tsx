@@ -341,9 +341,7 @@ describe('docs setup panel', () => {
         })
       )
     )
-    expect(
-      await screen.findByRole('button', { name: 'Copied' })
-    ).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeVisible()
   })
 
   it('copies the macOS / Linux team setup command for Claude Code', async () => {
@@ -397,7 +395,9 @@ describe('docs setup panel', () => {
     await renderWithRouter(<SetupHarness authenticated />)
     await user.click(screen.getByRole('tab', { name: 'Team use' }))
     expect(
-      screen.getByText('Join or create a team before copying its setup command.')
+      screen.getByText(
+        'Join or create a team before copying its setup command.'
+      )
     ).toBeVisible()
     const input = screen.getByLabelText('Invite code')
     await user.type(input, 'short')
@@ -426,7 +426,7 @@ describe('docs setup panel', () => {
 })
 
 describe('docs page client tabs and video API guide', () => {
-  it('switches across Codex, Claude Code, Antigravity, WorkBuddy, and Other tabs across Windows and macOS / Linux', async () => {
+  it('shows concise ChatGPT, Claude, and Gemini tabs across Windows and macOS / Linux', async () => {
     const user = userEvent.setup()
     useAuthStore.setState((state) => ({
       ...state,
@@ -446,9 +446,7 @@ describe('docs page client tabs and video API guide', () => {
     expect(screen.getByText(/setup\.ps1/)).toBeVisible()
     expect(screen.getByText(/config\.toml/)).toBeVisible()
 
-    await user.click(
-      within(appTablist).getByRole('tab', { name: 'Claude Code' })
-    )
+    await user.click(within(appTablist).getByRole('tab', { name: 'Claude' }))
     expect(screen.getByText(/setup-claude\.ps1/)).toBeVisible()
     expect(screen.getAllByText(/ANTHROPIC_BASE_URL/).length).toBeGreaterThan(0)
 
@@ -458,26 +456,16 @@ describe('docs page client tabs and video API guide', () => {
     )
     expect(screen.getByText(/setup-claude\.sh/)).toBeVisible()
 
-    await user.click(
-      within(appTablist).getByRole('tab', { name: 'Antigravity' })
-    )
+    await user.click(within(appTablist).getByRole('tab', { name: 'Gemini' }))
     expect(screen.getByText(/setup-antigravity\.sh/)).toBeVisible()
     expect(screen.getByText(/AGY_LLM_GATEWAY_URL/)).toBeVisible()
 
-    await user.click(within(appTablist).getByRole('tab', { name: 'WorkBuddy' }))
-    expect(screen.getByText(/setup-workbuddy\.sh/)).toBeVisible()
-    expect(screen.getByText(/models\.json/)).toBeVisible()
-
-    await user.click(
-      within(appTablist).getByRole('tab', { name: 'CC Switch / Other' })
-    )
     expect(
-      screen.queryByRole('tablist', { name: 'Operating system' })
+      within(appTablist).queryByRole('tab', { name: 'WorkBuddy' })
     ).toBeNull()
-    expect(screen.getByText('Manual connection details')).toBeVisible()
     expect(
-      screen.getByText(`${window.location.origin}/v1beta`)
-    ).toBeVisible()
+      within(appTablist).queryByRole('tab', { name: 'CC Switch / Other' })
+    ).toBeNull()
   })
 
   it('renders VideoDocsGuide with cURL/Python examples, task routes, and billing notice without upstream vendor names', async () => {
@@ -510,9 +498,7 @@ describe('docs page client tabs and video API guide', () => {
       screen.getByText(`${window.location.origin}/v1/tasks/{task_id}`)
     ).toBeVisible()
     expect(
-      screen.getByText(
-        `${window.location.origin}/v1/tasks/{task_id}/artifacts`
-      )
+      screen.getByText(`${window.location.origin}/v1/tasks/{task_id}/artifacts`)
     ).toBeVisible()
     expect(
       screen.getByText(/settled strictly according to the actual completed/i)
@@ -630,7 +616,9 @@ describe('docs api addresses', () => {
     expect(
       screen.getByText(`${window.location.origin}/v1/chat/completions`)
     ).toBeVisible()
-    expect(screen.getByText(`${window.location.origin}/v1/videos`)).toBeVisible()
+    expect(
+      screen.getByText(`${window.location.origin}/v1/videos`)
+    ).toBeVisible()
     expect(screen.getByText(`${window.location.origin}/v1/tasks`)).toBeVisible()
   })
 })

@@ -19,11 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 import type { DocsClient, DocsGuideMode, DocsPlatform } from './types'
 
 export const DOCS_CLIENTS: { value: DocsClient; labelKey: string }[] = [
-  { value: 'codex', labelKey: 'ChatGPT / Codex' },
-  { value: 'claude', labelKey: 'Claude Code' },
-  { value: 'antigravity', labelKey: 'Antigravity' },
-  { value: 'workbuddy', labelKey: 'WorkBuddy' },
-  { value: 'other', labelKey: 'CC Switch / Other' },
+  { value: 'codex', labelKey: 'ChatGPT' },
+  { value: 'claude', labelKey: 'Claude' },
+  { value: 'antigravity', labelKey: 'Gemini' },
 ]
 
 export const DOCS_PLATFORMS: { value: DocsPlatform; labelKey: string }[] = [

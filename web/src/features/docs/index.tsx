@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearch } from '@tanstack/react-router'
-import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -148,41 +147,6 @@ export function DocsPage() {
                 onClick={() => selectClient(item.value)}
               >
                 <SetupClientIcon client={item.value} size={16} />
-                <span className='truncate'>{t(item.labelKey)}</span>
-              </button>
-            ))}
-
-            <a
-              href='#downloads'
-              onClick={() => {
-                if (isVideoGuide || client === 'other') {
-                  selectClient('codex')
-                }
-              }}
-              className={NAV_LINK_CLASS}
-            >
-              <Download className='size-4 shrink-0' />
-              <span className='truncate'>{t('RealYu Installer')}</span>
-            </a>
-
-            {DOCS_CLIENTS.slice(3).map((item) => (
-              <button
-                key={item.value}
-                type='button'
-                className={cn(
-                  NAV_LINK_CLASS,
-                  !isVideoGuide &&
-                    client === item.value &&
-                    NAV_LINK_ACTIVE_CLASS
-                )}
-                aria-current={
-                  !isVideoGuide && client === item.value ? 'page' : undefined
-                }
-                onClick={() => selectClient(item.value)}
-              >
-                {item.value !== 'other' && (
-                  <SetupClientIcon client={item.value} size={16} />
-                )}
                 <span className='truncate'>{t(item.labelKey)}</span>
               </button>
             ))}
