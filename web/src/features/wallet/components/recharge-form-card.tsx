@@ -53,7 +53,9 @@ import type {
 import { CreemProductsSection } from './creem-products-section'
 import type { BillingOrderTab } from './dialogs/billing-history-dialog'
 
-const DEFAULT_QUICK_AMOUNT_VALUES = [50, 100, 200, 500, 1000] as const
+const DEFAULT_QUICK_AMOUNT_VALUES = Object.freeze([
+  50, 100, 200, 500, 1000,
+] as const)
 
 function isWechatMethod(method?: { type?: string; name?: string } | null) {
   if (!method) return false
