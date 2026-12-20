@@ -68,6 +68,37 @@ func validateSubscriptionPurchasePrecheck(c *gin.Context, userId int, plan *mode
 	return true
 }
 
+func subscriptionPlanAllowedForUser(userId int, plan *model.SubscriptionPlan) (bool, error) {
+	if plan == nil {
+		return false, errors.New("subscription plan not found")
+	}
+	userCache, err := model.GetUserCache(userId)
+	if err != nil {
+		return false, err
+	}
+	planSite := subscriptionPlanPricingSite(plan)
+	userSite := strings.ToLower(strings.TrimSpace(userCache.PricingSite))
+	if userSite == "" {
+		userSite = "main"
+	}
+	if planSite != userSite {
+		return false, nil
+	}
+	for _, group := range []string{plan.UpgradeGroup, plan.DowngradeGroup} {
+		if strings.TrimSpace(group) == "" {
+			continue
+		}
+		if !userCache.IsGroupAllowed(group) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func subscriptionPlanPricingSite(plan *model.SubscriptionPlan) string {
+	return model.SubscriptionPlanPricingSite(plan)
+}
+
 // ---- User APIs ----
 
 func GetSubscriptionPlans(c *gin.Context) {
@@ -77,7 +108,16 @@ func GetSubscriptionPlans(c *gin.Context) {
 		return
 	}
 	result := make([]SubscriptionPlanDTO, 0, len(plans))
+	userID := c.GetInt("id")
 	for _, p := range plans {
+		allowed, err := subscriptionPlanAllowedForUser(userID, &p)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if !allowed {
+			continue
+		}
 		p.NormalizeDefaults()
 		result = append(result, SubscriptionPlanDTO{
 			Plan: p,
@@ -196,6 +236,20 @@ func SubscriptionRequestBalancePay(c *gin.Context) {
 
 	if utf8.RuneCountInString(strings.TrimSpace(req.TeamName)) > 40 {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Team name cannot exceed 40 characters"))
+		return
+	}
+	plan, err := model.GetSubscriptionPlanById(req.PlanId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	allowed, err := subscriptionPlanAllowedForUser(userId, plan)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if !allowed {
+		common.ApiErrorStatus(c, http.StatusForbidden, common.NewMessage("Subscription plan is unavailable for this pricing site"))
 		return
 	}
 	if err := model.PurchaseSubscriptionWithBalance(userId, req.PlanId, req.TeamName); err != nil {

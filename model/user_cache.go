@@ -12,11 +12,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const userCacheSchemaVersion = 3
+const userCacheSchemaVersion = 4
 
 type UserBase struct {
 	Id                   int    `json:"id"`
 	Group                string `json:"group"`
+	PricingSite          string `json:"pricing_site"`
 	Email                string `json:"email"`
 	Quota                int    `json:"quota"`
 	Concurrency          int    `json:"concurrency"`
@@ -43,8 +44,26 @@ func (user UserBase) cacheMAC() (string, error) {
 	}{user, user.AuthVersion, user.CacheSchema, user.CacheExpiresAt})
 }
 
+// EffectiveGroup is the canonical public relay group for a registration-bound
+// pricing site. Existing IPLK accounts created before the group field was
+// repaired still get the IPLK group on the hot path without a data rewrite.
+func (user UserBase) EffectiveGroup() string {
+	if strings.EqualFold(strings.TrimSpace(user.PricingSite), "iplk") {
+		return "iplk"
+	}
+	if strings.EqualFold(strings.TrimSpace(user.Group), "iplk") {
+		return "default"
+	}
+	if strings.TrimSpace(user.Group) == "" {
+		return "default"
+	}
+	return user.Group
+}
+
 func (user *UserBase) WriteContext(c *gin.Context) {
-	common.SetContextKey(c, constant.ContextKeyUserGroup, user.Group)
+	effectiveGroup := user.EffectiveGroup()
+	common.SetContextKey(c, constant.ContextKeyUserGroup, effectiveGroup)
+	common.SetContextKey(c, constant.ContextKeyPricingSite, strings.ToLower(strings.TrimSpace(user.PricingSite)))
 	common.SetContextKey(c, constant.ContextKeyUserQuota, user.Quota)
 	common.SetContextKey(c, constant.ContextKeyUserStatus, user.Status)
 	common.SetContextKey(c, constant.ContextKeyUserEmail, user.Email)
@@ -58,11 +77,24 @@ func (user *UserBase) WriteContext(c *gin.Context) {
 // canonical names stored by the migration. An empty allowlist is intentionally
 // restrictive when the flag is enabled, preserving the old fail-closed policy.
 func (user *UserBase) IsGroupAllowed(group string) bool {
-	if user == nil || !user.RestrictPublicGroups {
+	if user == nil {
 		return true
 	}
 	want := strings.ToLower(strings.TrimSpace(group))
 	if want == "" || want == "auto" {
+		return true
+	}
+	pricingSite := strings.ToLower(strings.TrimSpace(user.PricingSite))
+	if pricingSite == "" {
+		pricingSite = "main"
+	}
+	if pricingSite == "iplk" && want != "iplk" {
+		return false
+	}
+	if pricingSite != "" && pricingSite != "iplk" && want == "iplk" {
+		return false
+	}
+	if !user.RestrictPublicGroups {
 		return true
 	}
 	var allowed []string

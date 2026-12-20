@@ -357,12 +357,13 @@ func authorizationToken(header string) (string, bool) {
 }
 
 func setDashboardAuthContext(c *gin.Context, user *model.UserBase, identity service.AuthIdentity, useAccessToken bool) {
+	effectiveGroup := user.EffectiveGroup()
 	c.Header("Auth-Version", "864b7076dbcd0a3c01b5520316720ebf")
 	c.Set("username", user.Username)
 	c.Set("role", user.Role)
 	c.Set("id", user.Id)
-	c.Set("group", user.Group)
-	c.Set("user_group", user.Group)
+	c.Set("group", effectiveGroup)
+	c.Set("user_group", effectiveGroup)
 	c.Set("use_access_token", useAccessToken)
 	c.Set("session_id", identity.SessionID)
 	c.Set("auth_version", identity.UserAuthVersion)
@@ -668,7 +669,7 @@ func TokenAuth() func(c *gin.Context) {
 			common.SetContextKey(c, constant.ContextKeyUserSetting, settings)
 		}
 
-		userGroup := userCache.Group
+		userGroup := userCache.EffectiveGroup()
 		tokenGroup := token.Group
 		if tokenGroup != "" {
 			if !groupPolicyCache.IsGroupAllowed(tokenGroup) {

@@ -53,12 +53,16 @@ const (
 	ContextKeyAutoGroupRetryIndex ContextKey = "auto_group_retry_index"
 
 	/* user related keys */
-	ContextKeyUserId          ContextKey = "id"
-	ContextKeyUserSetting     ContextKey = "user_setting"
-	ContextKeyUserQuota       ContextKey = "user_quota"
-	ContextKeyUserStatus      ContextKey = "user_status"
-	ContextKeyUserEmail       ContextKey = "user_email"
-	ContextKeyUserGroup       ContextKey = "user_group"
+	ContextKeyUserId      ContextKey = "id"
+	ContextKeyUserSetting ContextKey = "user_setting"
+	ContextKeyUserQuota   ContextKey = "user_quota"
+	ContextKeyUserStatus  ContextKey = "user_status"
+	ContextKeyUserEmail   ContextKey = "user_email"
+	ContextKeyUserGroup   ContextKey = "user_group"
+	// ContextKeyPricingSite is the immutable price catalog selected at signup.
+	// It is separate from the current relay group so public and authenticated
+	// pricing can use the same site policy without trusting the request host.
+	ContextKeyPricingSite     ContextKey = "pricing_site"
 	ContextKeyUsingGroup      ContextKey = "group"
 	ContextKeyUserName        ContextKey = "username"
 	ContextKeyUserConcurrency ContextKey = "user_concurrency"

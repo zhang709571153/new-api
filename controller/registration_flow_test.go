@@ -40,6 +40,7 @@ func TestRegisterSub2APIUsernameFlowStoresUnverifiedEmailNicknameAndAffiliate(t 
 	require.Equal(t, "realyu_username", created.SignupSource)
 	require.Equal(t, "iplk-api.realyu.fun", created.RegistrationSite)
 	require.Equal(t, "iplk", created.PricingSite)
+	require.Equal(t, "iplk", created.Group)
 	require.Equal(t, inviter.Id, created.InviterId)
 
 	// The stored contact email is usable as a password identifier even though

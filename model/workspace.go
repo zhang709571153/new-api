@@ -121,13 +121,14 @@ type WorkspaceUsageAttribution struct {
 }
 
 var (
-	ErrWorkspaceAccess    = errors.New("无权管理此团队或成员")
-	ErrWorkspaceExists    = errors.New("你已加入一个团队")
-	ErrWorkspaceInvite    = errors.New("邀请无效、已使用或已过期，请联系团队管理员重新邀请")
-	ErrWorkspaceClosed    = errors.New("团队已关闭")
-	ErrWorkspaceSeatsFull = errors.New("Team seats are full")
-	ErrWorkspaceNotMember = errors.New("尚未加入任何团队")
-	ErrWorkspaceOwnerStay = errors.New("团队创建者不能退出或被移除出团队")
+	ErrWorkspaceAccess              = errors.New("无权管理此团队或成员")
+	ErrWorkspaceExists              = errors.New("你已加入一个团队")
+	ErrWorkspaceInvite              = errors.New("邀请无效、已使用或已过期，请联系团队管理员重新邀请")
+	ErrWorkspaceClosed              = errors.New("团队已关闭")
+	ErrWorkspaceSeatsFull           = errors.New("Team seats are full")
+	ErrWorkspacePricingSiteMismatch = errors.New("不同价格站账号不能加入同一团队")
+	ErrWorkspaceNotMember           = errors.New("尚未加入任何团队")
+	ErrWorkspaceOwnerStay           = errors.New("团队创建者不能退出或被移除出团队")
 )
 
 // PreserveWorkspaceTokenIDs reserves physically deleted SQLite rowids referenced
@@ -487,6 +488,9 @@ func JoinWorkspaceTeam(userID int, code string) error {
 		if err := tx.First(&owner, "id = ? AND status = ?", team.OwnerUserID, common.UserStatusEnabled).Error; err != nil {
 			return ErrWorkspaceInvite
 		}
+		if !workspacePricingSitesCompatible(&user, &owner) {
+			return ErrWorkspacePricingSiteMismatch
+		}
 		var existing WorkspaceMember
 		existingErr := tx.Where("user_id = ?", userID).First(&existing).Error
 		if existingErr == nil {
@@ -556,6 +560,21 @@ func JoinWorkspaceTeam(userID int, code string) error {
 		}
 		return nil
 	})
+}
+
+func workspacePricingSitesCompatible(member, owner *User) bool {
+	if member == nil || owner == nil {
+		return false
+	}
+	memberSite := strings.ToLower(strings.TrimSpace(member.PricingSite))
+	ownerSite := strings.ToLower(strings.TrimSpace(owner.PricingSite))
+	if memberSite == "" {
+		memberSite = "main"
+	}
+	if ownerSite == "" {
+		ownerSite = "main"
+	}
+	return memberSite == ownerSite
 }
 
 func GetOwnedWorkspaceMemberToken(ownerID, memberID int) (*Token, error) {

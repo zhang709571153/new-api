@@ -217,6 +217,26 @@ type SubscriptionPlan struct {
 	UpdatedAt int64 `json:"updated_at" gorm:"bigint"`
 }
 
+// SubscriptionPlanPricingSite resolves the registration-bound catalog for a
+// plan. Older migrated IPLK plans predate an explicit site column and carry
+// their site in the title, while newly maintained plans can bind it through
+// their upgrade or downgrade group.
+func SubscriptionPlanPricingSite(plan *SubscriptionPlan) string {
+	if plan == nil {
+		return "main"
+	}
+	title := strings.ToLower(strings.TrimSpace(plan.Title))
+	if strings.HasPrefix(title, "iplk") {
+		return "iplk"
+	}
+	for _, group := range []string{plan.UpgradeGroup, plan.DowngradeGroup} {
+		if strings.EqualFold(strings.TrimSpace(group), "iplk") {
+			return "iplk"
+		}
+	}
+	return "main"
+}
+
 func (p *SubscriptionPlan) BeforeCreate(tx *gorm.DB) error {
 	now := common.GetTimestamp()
 	p.CreatedAt = now
@@ -1127,6 +1147,18 @@ func PurchaseSubscriptionWithBalance(userId int, planId int, teamNames ...string
 		var user User
 		if err := lockForUpdate(tx).Where("id = ?", userId).First(&user).Error; err != nil {
 			return err
+		}
+		userSite := strings.ToLower(strings.TrimSpace(user.PricingSite))
+		if userSite == "" {
+			userSite = "main"
+		}
+		if SubscriptionPlanPricingSite(plan) != userSite {
+			return common.NewMessage("Subscription plan is unavailable for this pricing site")
+		}
+		for _, group := range []string{plan.UpgradeGroup, plan.DowngradeGroup} {
+			if strings.TrimSpace(group) != "" && !user.IsGroupAllowed(group) {
+				return common.NewMessage("Subscription plan is unavailable for this pricing site")
+			}
 		}
 		if plan.IsTeamScope() {
 			ownsTeam, ownErr := userOwnsWorkspaceTeamTx(tx, userId)
