@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 
-import { getAffiliateLedger } from './api'
+import { getAffiliateLedger, getAffiliateSummary } from './api'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -42,4 +42,14 @@ test('loads the administrator ledger with optional attribution filters', async (
   expect(get).toHaveBeenCalledWith(
     '/api/user/affiliates/ledger?p=1&page_size=20&user_id=42&source_user_id=84'
   )
+})
+
+test('loads the current user referral summary', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: { aff_code: 'invite-code', invitees: [] } },
+  } as never)
+
+  await getAffiliateSummary()
+
+  expect(get).toHaveBeenCalledWith('/api/user/aff/summary')
 })
