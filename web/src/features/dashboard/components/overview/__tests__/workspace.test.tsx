@@ -147,7 +147,7 @@ describe('RealYu workspace overview 4-row layout', () => {
       '$12.5'
     )
     expect(screen.getByTestId('workbench-actual-spending')).toHaveTextContent(
-      '$1.25'
+      '¥1.25'
     )
     expect(screen.getByTestId('workbench-requests')).toHaveTextContent('5')
     expect(screen.getByTestId('workbench-tokens')).toHaveTextContent('1,234')
@@ -155,7 +155,7 @@ describe('RealYu workspace overview 4-row layout', () => {
     await user.click(screen.getByRole('button', { name: 'Today' }))
     expect(screen.getByTestId('workbench-requests')).toHaveTextContent('2')
     expect(screen.getByTestId('workbench-actual-spending')).toHaveTextContent(
-      '$0.5'
+      '¥0.5'
     )
 
     // Row 2: Personal plan + Personal invitation code

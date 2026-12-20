@@ -308,6 +308,56 @@ For commercial licensing, please contact support@quantumnous.com
     0 12px 28px -8px rgb(22 152 208 / 22%);
 }
 
+/* Keep the mobile model ribbon aligned instead of stopping midway through a
+ * pill at the viewport edge. Two complete columns remain swipeable while the
+ * desktop marquee keeps its continuous motion. */
+@media (max-width: 639px) {
+  .realyu-brand-marquee {
+    overflow-x: auto;
+    mask-image: none;
+    -webkit-mask-image: none;
+    scrollbar-width: none;
+  }
+
+  .realyu-brand-marquee::-webkit-scrollbar {
+    display: none;
+  }
+
+  .realyu-brand-marquee-track {
+    width: max-content;
+    animation: none;
+  }
+
+  .realyu-brand-list {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100vw - 3rem) / 2);
+    grid-template-rows: repeat(2, minmax(0, auto));
+    gap: 0.5rem;
+    width: max-content;
+    padding-right: 0.5rem;
+  }
+
+  .realyu-brand-clone {
+    display: none;
+  }
+
+  .realyu-video-pill {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    gap: 0.4rem;
+    padding-inline: 0.6rem;
+    font-size: 0.78rem;
+  }
+
+  .realyu-video-pill span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 @keyframes realyu-brand-scroll {
   from {
     transform: translate3d(0, 0, 0);

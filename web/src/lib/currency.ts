@@ -676,20 +676,18 @@ export function formatDC9UsageCNY(
 }
 
 /**
- * Format a usage amount using the active site currency while preserving the
- * DC9 CNY baseline. Non-CNY configurations retain their native New API
- * behavior for shared components and tests.
+ * Format a DC9 usage amount in the customer's actual CNY charge.
+ *
+ * DC9 usage rows were imported with the customer-facing CNY amount encoded in
+ * the quota scale. The site's balance currency setting must not apply another
+ * USD-to-CNY conversion to these historical charges.
  */
 export function formatDC9UsageAmount(
   amount: number | null | undefined,
   options?: CurrencyFormatOptions
 ): string {
   if (amount == null || Number.isNaN(amount)) return '-'
-  const { config } = getCurrencyDisplay()
-  if (config.quotaDisplayType === 'CNY') {
-    return formatDC9UsageCNY(amount, options)
-  }
-  return formatCurrencyFromUSD(amount, options)
+  return formatDC9UsageCNY(amount, options)
 }
 
 /** Convert a raw quota value from the DC9 usage ledger to CNY. */

@@ -30,8 +30,8 @@ import { HomeModels } from './home-models'
 import './home-atmosphere.css'
 
 const HERO_PROVIDERS = [
-  { key: 'openai', label: 'OpenAI' },
-  { key: 'anthropic', label: 'Anthropic' },
+  { key: 'openai', label: 'ChatGPT' },
+  { key: 'anthropic', label: 'Claude' },
   { key: 'gemini', label: 'Gemini' },
 ] as const
 

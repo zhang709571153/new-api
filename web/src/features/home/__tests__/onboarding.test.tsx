@@ -267,10 +267,10 @@ describe('RealYu Homepage visual, animation, discount card & availability parity
 
     await renderHome(false)
 
-    // Top vendor brand row: OpenAI, Anthropic, Gemini
+    // Top client brand row: ChatGPT, Claude, Gemini
     const vendorRow = screen.getByTestId('hero-vendor-brands')
-    expect(within(vendorRow).getByText('OpenAI')).toBeVisible()
-    expect(within(vendorRow).getByText('Anthropic')).toBeVisible()
+    expect(within(vendorRow).getByText('ChatGPT')).toBeVisible()
+    expect(within(vendorRow).getByText('Claude')).toBeVisible()
     expect(within(vendorRow).getByText('Gemini')).toBeVisible()
     expect(vendorRow.querySelectorAll('svg').length).toBeGreaterThanOrEqual(2)
     expect(

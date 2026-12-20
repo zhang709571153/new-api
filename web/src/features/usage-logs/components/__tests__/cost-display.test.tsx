@@ -74,10 +74,10 @@ describe('log cost display', () => {
     expect(screen.getByText('¥0.000002')).toBeVisible()
   })
   test.each([
-    { consumed: 12500, expected: '$0.025' },
-    { consumed: 0, expected: '$0' },
-    { consumed: 1, expected: '$0.000002' },
-    { consumed: undefined, expected: '$0.01' },
+    { consumed: 12500, expected: '¥0.025' },
+    { consumed: 0, expected: '¥0' },
+    { consumed: 1, expected: '¥0.000002' },
+    { consumed: undefined, expected: '¥0.01' },
   ])(
     'shows subscription deduction $consumed without hover, falling back only when absent',
     ({ consumed, expected }) => {
@@ -104,7 +104,7 @@ describe('log cost display', () => {
       showBillingSource: true,
     })
 
-    expect(screen.getByText('$0.01')).toBeVisible()
+    expect(screen.getByText('¥0.01')).toBeVisible()
     expect(screen.getByRole('img', { name: 'Wallet' })).toBeVisible()
     expect(screen.queryByText('Wallet')).not.toBeInTheDocument()
     expect(screen.queryByText('Subscription')).not.toBeInTheDocument()
@@ -117,7 +117,7 @@ describe('log cost display', () => {
       showBillingSource: false,
     })
 
-    expect(screen.getByText('$0.01')).toBeVisible()
+    expect(screen.getByText('¥0.01')).toBeVisible()
     expect(screen.queryByText('Wallet')).not.toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
@@ -129,7 +129,7 @@ describe('log cost display', () => {
       showBillingSource: false,
     })
 
-    expect(screen.getByText('$0.025')).toBeVisible()
+    expect(screen.getByText('¥0.025')).toBeVisible()
     expect(screen.getByRole('img', { name: 'Subscription' })).toBeVisible()
     expect(
       screen.queryByRole('img', { name: 'Wallet' })
@@ -139,7 +139,7 @@ describe('log cost display', () => {
   test('keeps legacy cost visible without inventing a funding source', () => {
     renderCost({ quota: 5000, other: null })
 
-    expect(screen.getByText('$0.01')).toBeVisible()
+    expect(screen.getByText('¥0.01')).toBeVisible()
     expect(screen.queryByText('Wallet')).not.toBeInTheDocument()
     expect(screen.queryByText('Subscription')).not.toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
@@ -152,7 +152,7 @@ describe('log cost display', () => {
       showBillingSource: true,
     })
 
-    const amount = screen.getByText('$4,294.9673')
+    const amount = screen.getByText('¥4,294.9673')
     expect(amount).toBeVisible()
     expect(amount).toHaveClass('whitespace-nowrap')
     expect(amount.closest('[data-slot="status-badge"]')).toHaveClass(
@@ -222,7 +222,7 @@ describe('log cost display', () => {
       },
     })
 
-    expect(screen.getByText('$0.025')).toBeVisible()
+    expect(screen.getByText('¥0.025')).toBeVisible()
     const marker = screen.getByRole('img', {
       name: 'Includes tool-call surcharge',
     })
@@ -242,7 +242,7 @@ describe('log cost display', () => {
       showBillingSource: true,
     })
 
-    expect(screen.getByText('$0.01')).toBeVisible()
+    expect(screen.getByText('¥0.01')).toBeVisible()
     expect(screen.getByRole('img', { name: 'Subscription' })).toBeVisible()
     expect(
       screen.getByRole('img', { name: 'Includes tool-call surcharge' })

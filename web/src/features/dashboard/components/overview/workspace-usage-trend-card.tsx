@@ -161,11 +161,10 @@ export function WorkspaceUsageTrendCard({
     tokens: number
   }): number => {
     if (metric === 'spending') {
-      const rate =
-        currency?.quotaDisplayType === 'CNY'
-          ? Number(currency?.usdExchangeRate || 7)
-          : 1
-      return b.costUsd * rate
+      // DC9 quota history is already the customer's CNY charge after the
+      // storage-scale conversion above. Do not apply the site USD exchange
+      // rate a second time when drawing the spending chart.
+      return b.costUsd
     }
     if (metric === 'requests') return b.requests
     return b.tokens
