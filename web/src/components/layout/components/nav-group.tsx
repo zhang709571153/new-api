@@ -46,13 +46,10 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from '@/components/ui/sidebar'
-<<<<<<< HEAD
-=======
 import {
   getSidebarGroupOpen,
   setSidebarGroupOpen,
 } from '@/lib/sidebar-group-state'
->>>>>>> 28e19dd4d (fix(web): persist sidebar group collapse state)
 import { cn } from '@/lib/utils'
 
 import { checkIsActive } from '../lib/url-utils'
@@ -71,11 +68,6 @@ import { ChatPresetsItem } from './chat-presets-item'
 export function NavGroup(props: NavGroupProps) {
   const { state, isMobile } = useSidebar()
   const href = useLocation({ select: (location) => location.href })
-<<<<<<< HEAD
-  const [groupOpen, setGroupOpen] = useState(true)
-  const isCollapsedRail = state === 'collapsed' && !isMobile
-  const showItems = isCollapsedRail || groupOpen
-=======
   const groupStorageKey = props.id ?? props.title
   const [groupOpen, setGroupOpen] = useState(() =>
     getSidebarGroupOpen(groupStorageKey)
@@ -88,7 +80,6 @@ export function NavGroup(props: NavGroupProps) {
     setGroupOpen(nextOpen)
     setSidebarGroupOpen(groupStorageKey, nextOpen)
   }
->>>>>>> 28e19dd4d (fix(web): persist sidebar group collapse state)
 
   return (
     <SidebarGroup className='px-2 py-1'>
@@ -97,11 +88,7 @@ export function NavGroup(props: NavGroupProps) {
           <button
             type='button'
             aria-expanded={groupOpen}
-<<<<<<< HEAD
-            onClick={() => setGroupOpen((prev) => !prev)}
-=======
             onClick={toggleGroup}
->>>>>>> 28e19dd4d (fix(web): persist sidebar group collapse state)
           />
         }
         className='text-muted-foreground/80 hover:text-foreground flex w-full cursor-pointer items-center justify-between px-2 text-xs font-medium transition-colors'

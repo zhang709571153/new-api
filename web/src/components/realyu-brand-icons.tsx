@@ -260,6 +260,14 @@ function resolveSpecificIconKey(
   return null
 }
 
+/** Returns whether the model/provider has a built-in RealYu brand icon. */
+export function hasModelBrandIcon(
+  model?: string,
+  provider?: string
+): boolean {
+  return resolveSpecificIconKey(model, provider) !== null
+}
+
 interface ModelBrandIconProps {
   model?: string
   provider?: string
